@@ -1,0 +1,485 @@
+{
+  "base": "43441c48636d515459422cbb05fd910e417ec6fa",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "package-loam/src/runtime/recorded.wado",
+        "summary": "When `split` cuts a pass at its host steps, it no longer recomputes a weights-only value that the pass returns or a later host step reads, so that value is the one computed before a host step wrote the weights.",
+        "detail": "Before this change, the nodes segment `s` read included the reads of the host step after it, and the last segment's read included the pass's results. So a value computed from the weights alone (for example a `weight + weight`) was recomputed in the program that ran just before it was used, and it saw what an earlier host step had written into the weights. The function's own doc still says this is the intent. The new `split` builds `again` only from `read_by(recorded, &segments[s])`. Values that a host stage reads (`hosted`: step reads, loop counts and starts, yielded values, the pass results) are now only handed out by `gives` from their home segment. That segment can run before a host step that rewrites the weights. Reproduced with a pass whose weight parameter is 10/20/30. It computes `w = weight + weight`, then a host step at 7 writes the weight to 1s, then it returns `w`. `Programs::run` on `Cpu` returns [20, 40, 60] where [2, 2, 2] is expected. In the old code the empty segment after the step recomputed `w`. The same staleness hits a host step that reads a weights-only value (such as a view of a pool) after an earlier step has written the pools.",
+        "line": 992,
+        "repro": {
+          "patch": "diff --git a/package-loam/src/runtime/zz_split_test.wado b/package-loam/src/runtime/zz_split_test.wado\nnew file mode 100644\nindex 00000000000..6e371d70eeb\n--- /dev/null\n+++ b/package-loam/src/runtime/zz_split_test.wado\n@@ -0,0 +1,46 @@\n+use { Any, Programs, Recorded, Recorder, Untyped, host_of, typed } from \"./recorded.wado\";\n+use { Binary, Graph } from \"./hlo.wado\";\n+use { Cpu, ElementKind, Holds, Tensor } from \"./tensor.wado\";\n+\n+struct A {\n+}\n+\n+/// The weight doubled, returned after a host step that writes the weight.\n+fn pass(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {\n+    let x = r.parameter::<f32, [A]>(extents[0]);\n+    let weight = r.parameter::<f32, [A]>(extents[1]);\n+    let w = r.binary(Binary::Add, &weight, &weight);\n+    let doubled = r.binary(Binary::Add, &x, &x);\n+    let fetched = r.fetched(7, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&doubled))], &[\n+        [\n+            ElementKind::F32,\n+            [3],\n+        ],\n+    ]);\n+    let given = typed::<Recorder, f32, [A]>(r, &fetched[0]);\n+    return r.finished([w.id, given.id]);\n+}\n+\n+test \"a result of the weights alone reads what the host step wrote\" {\n+    let x = Tensor::<f32, [A]> {\n+        data: [1.0, 2.0, 3.0],\n+        extents: [3],\n+    };\n+    let w = Tensor::<f32, [A]> {\n+        data: [10.0, 20.0, 30.0],\n+        extents: [3],\n+    };\n+    let mut cpu = Cpu {};\n+    let mut programs = Programs::<Cpu>::new();\n+    let got = programs.run(&mut cpu, [\n+        [3],\n+    ], pass, || [host_of(&x)], || [host_of(&w)], |step, read, weights| {\n+        weights[0] = host_of(&Tensor::<f32, [A]> {\n+            data: [1.0, 1.0, 1.0],\n+            extents: [3],\n+        });\n+        return [read[0]];\n+    });\n+    let r0 = cpu.download(&typed::<Cpu, f32, [A]>(&cpu, &got[0])).data;\n+    assert r0 == [2.0, 2.0, 2.0] as List<f32>, `${r0:?}`;\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-loam/src/runtime/zz_split_test.wado"
+          ],
+          "expect": "Assertion failed in $test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote",
+          "verified": true,
+          "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.44s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-loam/src/runtime/zz_split_test.wado`\n[00:00:00.6468] package-loam/src/runtime/zz_split_test.wado:37:51: warning: parameter `step` is never used; name it `_step` if that is deliberate\n</stderr>\n<stdout>\n[551ms] 0/1 files (0%) · 0 tests, 0 failed\n[5.55s] 0/1 files (0%) · 0 tests, 0 failed\n[10.55s] 0/1 files (0%) · 0 tests, 0 failed\n[15.55s] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-loam/src/runtime/zz_split_test.wado :: a result of the weights alone reads what the host step wrote (8ms)\n  error while executing at wasm backtrace:\n    0:  0x34495 - package-loam/src/runtime/zz_split_test.wado!core:rt/panic$cold0\n    1:  0x18a76 - package-loam/src/runtime/zz_split_test.wado!core:rt/panic\n    2:   0xe676 - package-loam/src/runtime/zz_split_test.wado!wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado/$test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote\n    3:   0xe849 - package-loam/src/runtime/zz_split_test.wado!wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado/$cm_export__$test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote at wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado:45: [20.0, 40.0, 60.0]\n    condition: r0 == [2.0, 2.0, 2.0] as List<f32>\n    r0: [20.0, 40.0, 60.0]\n    [2.0, 2.0, 2.0] as List<f32>: [2.0, 2.0, 2.0]\n    \n\ncompile: 1 ok, 0 failed  [cpu: 15.05s]\nload:    1 ok, 0 failed  [cpu: 1.36s]\ntest:    0 passed, 1 failed  [cpu: 8ms]\nwall:    16.97s\n\ntest failures:\n    package-loam/src/runtime/zz_split_test.wado :: a result of the weights alone reads what the host step wrote\n</stdout>"
+        }
+      }
+    ],
+    "turns": 20,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn of_bytes|pub fn advance",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn advance\\(",
+          "path": "package-loam/src/runtime/tensor.wado",
+          "output_mode": "content",
+          "-A": 14
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "(embedded|load|params)\\(&mut Cpu \\{\\}",
+          "path": "package-loam",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "&mut Cpu \\{\\}",
+          "path": "package-loam",
+          "output_mode": "content",
+          "glob": "!**/src/**"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-loam/conformance/tiny_gpt2_test.wado"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "Cpu \\{\\}",
+          "path": "package-loam",
+          "output_mode": "content",
+          "glob": "**/{example,benchmark,tests}/**/*.wado"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "Cpu|&mut self.on|backend",
+          "path": "package-loam/example/gpt2-124m/model.wado",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "I64|is_float|kind matches|Reduce\\(",
+          "path": "package-loam/src/runtime/fusion.wado",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-loam/src/runtime/fusion.wado",
+          "offset": 705,
+          "limit": 100
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "dependency_roots|fn dir_of|fn elect_package_root|placed_libs|undeclared_packages",
+          "path": "wado-compiler/src/module_source.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/module_source.rs",
+          "offset": 240,
+          "limit": 260
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn upload|fn keep<|exact_in_f32\\(\\)|fn is_float",
+          "path": "package-loam/src/runtime",
+          "output_mode": "content",
+          "-A": 6
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn with_recomputed|let redone|fn read_by|fn homed|fn weights_only",
+          "path": "package-loam/src/runtime/recorded.wado",
+          "output_mode": "content",
+          "-A": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-loam/src/runtime/recorded.wado",
+          "offset": 440,
+          "limit": 75
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn kept_weights",
+          "path": "package-loam/src/runtime",
+          "output_mode": "content",
+          "-B": 12,
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "TirExprKind::Block\\(TirBlock::new",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-B": 6,
+          "head_limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "program": "mise",
+          "args": [
+            "tasks"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/ab.ts` compares against\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (scripts/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-oracle-deps               Install the pinned Node runtimes Loam runs as oracles (package-loam/package.json)\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/scripts/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/scripts/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from scripts/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: scripts/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:pjrt, core:process; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (scripts/webidl)\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn masked<",
+          "path": "package-loam/src/runtime/hlo.wado",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn stepped_pass",
+          "path": "package-loam/src/runtime",
+          "output_mode": "content",
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "package-loam/src/runtime/zz_split_test.wado",
+          "content": "use { Any, Programs, Recorded, Recorder, Untyped, host_of, typed } from \"./recorded.wado\";\nuse { Binary, Graph } from \"./hlo.wado\";\nuse { Cpu, ElementKind, Holds, Tensor } from \"./tensor.wado\";\n\nstruct A {\n}\n\n/// The weight doubled, returned after a host step that writes the weight.\nfn pass(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {\n    let x = r.parameter::<f32, [A]>(extents[0]);\n    let weight = r.parameter::<f32, [A]>(extents[1]);\n    let w = r.binary(Binary::Add, &weight, &weight);\n    let doubled = r.binary(Binary::Add, &x, &x);\n    let fetched = r.fetched(7, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&doubled))], &[\n        [\n            ElementKind::F32,\n            [3],\n        ],\n    ]);\n    let given = typed::<Recorder, f32, [A]>(r, &fetched[0]);\n    return r.finished([w.id, given.id]);\n}\n\ntest \"a result of the weights alone reads what the host step wrote\" {\n    let x = Tensor::<f32, [A]> {\n        data: [1.0, 2.0, 3.0],\n        extents: [3],\n    };\n    let w = Tensor::<f32, [A]> {\n        data: [10.0, 20.0, 30.0],\n        extents: [3],\n    };\n    let mut cpu = Cpu {};\n    let mut programs = Programs::<Cpu>::new();\n    let got = programs.run(&mut cpu, [\n        [3],\n    ], pass, || [host_of(&x)], || [host_of(&w)], |step, read, weights| {\n        weights[0] = host_of(&Tensor::<f32, [A]> {\n            data: [1.0, 1.0, 1.0],\n            extents: [3],\n        });\n        return [read[0]];\n    });\n    let r0 = cpu.download(&typed::<Cpu, f32, [A]>(&cpu, &got[0])).data;\n    assert r0 == [2.0, 2.0, 2.0] as List<f32>, `${r0:?}`;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-loam/src/runtime/zz_split_test.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling serde v1.0.229\n   Compiling libc v0.2.191\n   Compiling equivalent v1.0.3\n   Compiling log v0.4.35\n   Compiling cfg-if v1.0.5\n   Compiling find-msvc-tools v0.1.15\n   Compiling syn v3.0.9\n   Compiling jobserver v0.1.35\n   Compiling shlex v2.0.1\n   Compiling cc v1.11.0\n   Compiling hashbrown v0.17.1\n   Compiling anyhow v1.0.104\n   Compiling memchr v2.8.3\n   Compiling indexmap v2.14.2\n   Compiling libm v0.2.16\n   Compiling syn v2.0.119\n   Compiling bitflags v2.13.2\n   Compiling itoa v1.0.18\n   Compiling fnv v1.0.7\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling allocator-api2 v0.2.21\n   Compiling typenum v1.20.1\n   Compiling semver v1.0.28\n   Compiling serde_json v1.0.154\n   Compiling leb128fmt v0.1.0\n   Compiling heck v0.5.0\n   Compiling thiserror v2.0.21\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling pin-project-lite v0.2.17\n   Compiling synstructure v0.14.0\n   Compiling futures-core v0.3.34\n   Compiling futures-sink v0.3.34\n   Compiling bytes v1.12.1\n   Compiling bumpalo v3.20.3\n   Compiling stable_deref_trait v1.2.1\n   Compiling rustc-hash v2.1.3\n   Compiling slab v0.4.12\n   Compiling target-lexicon v0.13.5\n   Compiling cranelift-srcgen v0.137.1\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling generic-array v0.14.7\n   Compiling rustversion v1.0.23\n   Compiling zerocopy v0.8.63\n   Compiling futures-task v0.3.34\n   Compiling futures-io v0.3.34\n   Compiling ahash v0.8.12\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling fs_extra v1.3.0\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling hashbrown v0.16.1\n   Compiling id-arena v2.3.0\n   Compiling cranelift-isle v0.137.1\n   Compiling thiserror v1.0.69\n   Compiling gimli v0.33.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling zerovec-derive v0.11.7\n   Compiling futures-macro v0.3.34\n   Compiling zerofrom v0.1.8\n   Compiling yoke v0.8.4\n   Compiling pulley-macros v50.0.1\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling zerovec v0.11.9\n   Compiling cranelift-entity v0.137.1\n   Compiling displaydoc v0.2.7\n   Compiling futures-util v0.3.34\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling pulley-interpreter v50.0.1\n   Compiling wasm-encoder v0.261.0\n   Compiling cobs v0.3.0\n   Compiling thiserror-impl v1.0.69\n   Compiling tokio-macros v2.7.2\n   Compiling signal-hook-registry v1.4.8\n   Compiling mio v1.2.4\n   Compiling socket2 v0.6.5\n   Compiling crc32fast v1.5.4\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling crossbeam-utils v0.8.23\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling encoding_rs v0.8.44\n   Compiling postcard v1.1.3\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling utf_types v1.0.0\n   Compiling crossbeam-epoch v0.9.21\n   Compiling zeroize v1.9.1\n   Compiling rustix v1.1.6\n   Compiling unicode-width v0.2.3\n   Compiling litemap v0.8.3\n   Compiling writeable v0.6.4\n   Compiling icu_locale_core v2.4.0\n   Compiling utf8_iter v1.1.0\n   Compiling digest v0.10.7\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling simdutf8 v0.1.5\n   Compiling icu_normalizer_data v2.4.0\n   Compiling cpufeatures v0.2.17\n   Compiling crossbeam-deque v0.8.8\n   Compiling linux-raw-sys v0.12.1\n   Compiling cranelift-codegen v0.137.1\n   Compiling aws-lc-rs v1.19.0\n   Compiling core_detect v1.0.0\n   Compiling arbitrary v1.5.0\n   Compiling cpp_demangle v0.5.1\n   Compiling multiversion_no_op v1.0.0\n   Compiling icu_properties_data v2.4.0\n   Compiling scopeguard v1.2.0\n   Compiling cranelift-control v0.137.1\n   Compiling tracing v0.1.44\n   Compiling sha2 v0.10.9\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling arraydeque v0.5.1\n   Compiling percent-encoding v2.3.2\n   Compiling termcolor v1.4.1\n   Compiling either v1.19.0\n   Compiling rayon-core v1.13.0\n   Compiling wasmprinter v0.261.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling wast v261.0.0\n   Compiling wit-parser v0.261.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling rustc-demangle v0.1.28\n   Compiling rand_core v0.10.1\n   Compiling fixedbitset v0.4.2\n   Compiling getrandom v0.4.3\n   Compiling untrusted v0.9.0\n   Compiling cpufeatures v0.3.1\n   Compiling petgraph v0.6.5\n   Compiling wasmtime-environ v50.0.1\n   Compiling wat v1.261.0\n   Compiling wasm-metadata v0.261.0\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling wit-component v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling futures-executor v0.3.34\n   Compiling hybrid-array v0.4.15\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling httparse v1.10.1\n   Compiling leb128 v0.2.7\n   Compiling subtle v2.6.1\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling wast v35.0.2\n   Compiling debugid v0.8.0\n   Compiling futures v0.3.34\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling idna v1.1.0\n   Compiling cranelift-frontend v0.137.1\n   Compiling cranelift-native v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling ident_case v1.0.1\n   Compiling fastrand v2.5.0\n   Compiling try-lock v0.2.5\n   Compiling atomic-waker v1.1.2\n   Compiling strsim v0.11.1\n   Compiling darling_core v0.20.11\n   Compiling h2 v0.4.20\n   Compiling want v0.3.2\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling witx v0.9.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling httpdate v1.0.3\n   Compiling const-oid v0.10.2\n   Compiling wiggle-macro v50.0.1\n   Compiling tower-service v0.3.3\n   Compiling tinyvec v1.13.3\n   Compiling unicode-normalization v0.1.26\n   Compiling digest v0.11.3\n   Compiling hyper v1.12.0\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling autocfg v1.5.1\n   Compiling base64 v0.23.1\n   Compiling winnow v1.0.5\n   Compiling ipnet v2.12.2\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling hyper-util v0.1.21\n   Compiling num-traits v0.2.19\n   Compiling wiggle v50.0.1\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling sync_wrapper v1.0.2\n   Compiling priority-queue v2.7.0\n   Compiling aho-corasick v1.1.5\n   Compiling serde_spanned v1.1.2\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling konst_macro_rules v0.2.19\n   Compiling regex-syntax v0.8.11\n   Compiling tower-layer v0.3.3\n   Compiling borrow-or-share v0.2.4\n   Compiling openssl-probe v0.2.2\n   Compiling unicode-xid v0.2.6\n   Compiling syn v1.0.109\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling derive_builder_macro v0.20.2\n   Compiling regex-automata v0.4.18\n   Compiling const_format_proc_macros v0.2.37\n   Compiling rustls-native-certs v0.8.5\n   Compiling fluent-uri v0.4.1\n   Compiling tower v0.5.3\n   Compiling konst v0.2.20\n   Compiling pubgrub v0.4.0\n   Compiling wasmtime-wasi v50.0.1\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.38 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling iana-time-zone v0.1.65\n   Compiling ryu v1.0.23\n   Compiling foldhash v0.1.5\n   Compiling glob v0.3.4\n   Compiling wado-manifest v0.0.38 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling hashbrown v0.15.5\n   Compiling serde_urlencoded v0.7.1\n   Compiling wado-compiler v0.0.38 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling const_format v0.2.37\n   Compiling tower-http v0.6.11\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling regex v1.13.1\n   Compiling derive_builder v0.20.2\n   Compiling hyper-rustls v0.27.10\n   Compiling strum_macros v0.27.2\n   Compiling getset v0.1.7\n   Compiling base64 v0.22.1\n   Compiling strum v0.27.2\n   Compiling cty v0.2.2\n   Compiling dprint-core-macros v0.1.0\n   Compiling reqwest v0.13.5\n   Compiling oci-spec v0.10.0\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling chrono v0.4.45\n   Compiling dprint-core v0.71.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling hex v0.4.3\n   Compiling oci-client v0.18.0\n   Compiling dprint-plugin-markdown v0.27.1\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling wado-lsp v0.0.38 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.38 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.38 (/home/runner/work/wado/wado/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17m 08s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-loam/src/runtime/zz_split_test.wado`\n[00:00:00.6353] package-loam/src/runtime/zz_split_test.wado:37:51: warning: parameter `step` is never used; name it `_step` if that is deliberate\n</stderr>\n<stdout>\n[543ms] 0/1 files (0%) · 0 tests, 0 failed\n[5.54s] 0/1 files (0%) · 0 tests, 0 failed\n[10.54s] 0/1 files (0%) · 0 tests, 0 failed\n[15.54s] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-loam/src/runtime/zz_split_test.wado :: a result of the weights alone reads what the host step wrote (71ms)\n  error while executing at wasm backtrace:\n    0:  0x34495 - package-loam/src/runtime/zz_split_test.wado!core:rt/panic$cold0\n    1:  0x18a76 - package-loam/src/runtime/zz_split_test.wado!core:rt/panic\n    2:   0xe676 - package-loam/src/runtime/zz_split_test.wado!wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado/$test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote\n    3:   0xe849 - package-loam/src/runtime/zz_split_test.wado!wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado/$cm_export__$test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_a_result_of_the_weights_alone_reads_what_the_host_step_wrote at wado-lang:loam@0.0.38/src/runtime/zz_split_test.wado:45: [20.0, 40.0, 60.0]\n    condition: r0 == [2.0, 2.0, 2.0] as List<f32>\n    r0: [20.0, 40.0, 60.0]\n    [2.0, 2.0, 2.0] as List<f32>: [2.0, 2.0, 2.0]\n    \n\ncompile: 1 ok, 0 failed  [cpu: 15.04s]\nload:    1 ok, 0 failed  [cpu: 1.35s]\ntest:    0 passed, 1 failed  [cpu: 71ms]\nwall:    17.01s\n\ntest failures:\n    package-loam/src/runtime/zz_split_test.wado :: a result of the weights alone reads what the host step wrote\n</stdout>"
+      }
+    ],
+    "usage": {
+      "input_tokens": 42,
+      "output_tokens": 31568,
+      "cache_creation_input_tokens": 635352,
+      "cache_read_input_tokens": 4947964,
+      "long_prompts": {
+        "input_tokens": 42,
+        "output_tokens": 31568,
+        "cache_creation_input_tokens": 635352,
+        "cache_read_input_tokens": 4947964,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000005841,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 6476,
+          "cache_creation_input_tokens": 248170,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 65.476742724,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 157,
+          "cache_creation_input_tokens": 9215,
+          "cache_read_input_tokens": 248170,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 67.529202922,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 146,
+          "cache_creation_input_tokens": 431,
+          "cache_read_input_tokens": 257385,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 69.540343508,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 201,
+          "cache_creation_input_tokens": 424,
+          "cache_read_input_tokens": 257816,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 72.28173917,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 258,
+          "cache_creation_input_tokens": 1435,
+          "cache_read_input_tokens": 258240,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 75.090035479,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 206,
+          "cache_creation_input_tokens": 3150,
+          "cache_read_input_tokens": 259675,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 77.678377296,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2545,
+          "cache_creation_input_tokens": 435,
+          "cache_read_input_tokens": 262825,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 103.341488265,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 108,
+          "cache_creation_input_tokens": 2859,
+          "cache_read_input_tokens": 263260,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 105.075876807,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 275,
+          "cache_creation_input_tokens": 2108,
+          "cache_read_input_tokens": 266119,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 108.348586278,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 106,
+          "cache_creation_input_tokens": 882,
+          "cache_read_input_tokens": 268227,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 110.087901328,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1475,
+          "cache_creation_input_tokens": 4794,
+          "cache_read_input_tokens": 269109,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 124.884562438,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 829,
+          "cache_creation_input_tokens": 6300,
+          "cache_read_input_tokens": 273903,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 134.075249018,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 818,
+          "cache_creation_input_tokens": 2167,
+          "cache_read_input_tokens": 280203,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 143.581897412,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 3049,
+          "cache_creation_input_tokens": 2245,
+          "cache_read_input_tokens": 282370,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 175.253611131,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 8021,
+          "cache_creation_input_tokens": 9190,
+          "cache_read_input_tokens": 284615,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 257.647194298,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 442,
+          "cache_creation_input_tokens": 9421,
+          "cache_read_input_tokens": 293805,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 263.367568882,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2230,
+          "cache_creation_input_tokens": 5045,
+          "cache_read_input_tokens": 303226,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 285.564310689,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1840,
+          "cache_creation_input_tokens": 2474,
+          "cache_read_input_tokens": 308271,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 305.805933219,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1480,
+          "cache_creation_input_tokens": 2893,
+          "cache_read_input_tokens": 310745,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 1365.242258598,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 906,
+          "cache_creation_input_tokens": 321714,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 23488,
+    "output_tokens": 725,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
