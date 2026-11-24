@@ -1,0 +1,252 @@
+{
+  "base": "1c9d948fe6e3c143043fe5afafc0310bca6d8c0f",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 9,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn percent_encode|fn parse_authority|fn apply_port_suffix|pub fn query_pairs|pub fn origin",
+          "path": "wado-compiler/lib/core/url.wado",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/lib/core/url.wado",
+          "offset": 180,
+          "limit": 370
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "tmp_alias_test.wado",
+          "content": "struct S {\n    l: List<i32>,\n    s: String,\n}\n\nimpl S {\n    fn f(&self) -> i32 {\n        let mut x = self.l;\n        x.push(1);\n        let mut t = self.s;\n        t.push_str(\"x\");\n        return x.len();\n    }\n}\n\ntest \"copy\" {\n    let s = S { l: [], s: \"a\" };\n    assert s.f() == 1;\n    assert s.f() == 1;\n    assert s.l.len() == 0;\n    assert s.s == \"a\";\n}\n\ntest \"sse empty data line after data\" {\n    use { SseParser } from \"core:http_client\";\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "tmp_alias_test.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling serde v1.0.229\n   Compiling libc v0.2.191\n   Compiling equivalent v1.0.3\n   Compiling log v0.4.35\n   Compiling cfg-if v1.0.5\n   Compiling shlex v2.0.1\n   Compiling syn v3.0.9\n   Compiling find-msvc-tools v0.1.15\n   Compiling jobserver v0.1.35\n   Compiling hashbrown v0.17.1\n   Compiling anyhow v1.0.104\n   Compiling cc v1.11.0\n   Compiling indexmap v2.14.2\n   Compiling memchr v2.8.3\n   Compiling libm v0.2.16\n   Compiling syn v2.0.119\n   Compiling itoa v1.0.18\n   Compiling bitflags v2.13.2\n   Compiling version_check v0.9.5\n   Compiling fnv v1.0.7\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling allocator-api2 v0.2.21\n   Compiling typenum v1.20.1\n   Compiling semver v1.0.28\n   Compiling leb128fmt v0.1.0\n   Compiling serde_json v1.0.154\n   Compiling thiserror v2.0.21\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling heck v0.5.0\n   Compiling pin-project-lite v0.2.17\n   Compiling synstructure v0.14.0\n   Compiling futures-core v0.3.34\n   Compiling futures-sink v0.3.34\n   Compiling bytes v1.12.1\n   Compiling bumpalo v3.20.3\n   Compiling stable_deref_trait v1.2.1\n   Compiling rustc-hash v2.1.3\n   Compiling target-lexicon v0.13.5\n   Compiling cranelift-srcgen v0.137.1\n   Compiling slab v0.4.12\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling generic-array v0.14.7\n   Compiling rustversion v1.0.23\n   Compiling futures-task v0.3.34\n   Compiling zerocopy v0.8.63\n   Compiling futures-io v0.3.34\n   Compiling ahash v0.8.12\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling thiserror v1.0.69\n   Compiling cranelift-isle v0.137.1\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling hashbrown v0.16.1\n   Compiling id-arena v2.3.0\n   Compiling fs_extra v1.3.0\n   Compiling gimli v0.33.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling zerovec-derive v0.11.7\n   Compiling futures-macro v0.3.34\n   Compiling zerofrom v0.1.8\n   Compiling yoke v0.8.4\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling cranelift-entity v0.137.1\n   Compiling pulley-macros v50.0.1\n   Compiling zerovec v0.11.9\n   Compiling displaydoc v0.2.7\n   Compiling futures-util v0.3.34\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling wasm-encoder v0.261.0\n   Compiling pulley-interpreter v50.0.1\n   Compiling cobs v0.3.0\n   Compiling thiserror-impl v1.0.69\n   Compiling tokio-macros v2.7.2\n   Compiling signal-hook-registry v1.4.8\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.4\n   Compiling crc32fast v1.5.4\n   Compiling crossbeam-utils v0.8.23\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling encoding_rs v0.8.44\n   Compiling postcard v1.1.3\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling writeable v0.6.4\n   Compiling rustix v1.1.6\n   Compiling utf_types v1.0.0\n   Compiling unicode-width v0.2.3\n   Compiling zeroize v1.9.1\n   Compiling crossbeam-epoch v0.9.21\n   Compiling litemap v0.8.3\n   Compiling utf8_iter v1.1.0\n   Compiling icu_locale_core v2.4.0\n   Compiling digest v0.10.7\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling cranelift-codegen v0.137.1\n   Compiling arbitrary v1.5.0\n   Compiling simdutf8 v0.1.5\n   Compiling cpp_demangle v0.5.1\n   Compiling aws-lc-rs v1.19.0\n   Compiling icu_normalizer_data v2.4.0\n   Compiling crossbeam-deque v0.8.8\n   Compiling cpufeatures v0.2.17\n   Compiling core_detect v1.0.0\n   Compiling linux-raw-sys v0.12.1\n   Compiling multiversion_no_op v1.0.0\n   Compiling icu_properties_data v2.4.0\n   Compiling scopeguard v1.2.0\n   Compiling sha2 v0.10.9\n   Compiling tracing v0.1.44\n   Compiling cranelift-control v0.137.1\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling either v1.19.0\n   Compiling rayon-core v1.13.0\n   Compiling termcolor v1.4.1\n   Compiling arraydeque v0.5.1\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling percent-encoding v2.3.2\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling wit-parser v0.261.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling cpufeatures v0.3.1\n   Compiling rand_core v0.10.1\n   Compiling untrusted v0.9.0\n   Compiling rustc-demangle v0.1.28\n   Compiling fixedbitset v0.4.2\n   Compiling getrandom v0.4.3\n   Compiling wasmtime-environ v50.0.1\n   Compiling petgraph v0.6.5\n   Compiling wat v1.261.0\n   Compiling wasm-metadata v0.261.0\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling wit-component v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling futures-executor v0.3.34\n   Compiling hybrid-array v0.4.15\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling httparse v1.10.1\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling leb128 v0.2.7\n   Compiling subtle v2.6.1\n   Compiling wast v35.0.2\n   Compiling debugid v0.8.0\n   Compiling futures v0.3.34\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling idna v1.1.0\n   Compiling cranelift-native v0.137.1\n   Compiling cranelift-frontend v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling strsim v0.11.1\n   Compiling fastrand v2.5.0\n   Compiling ident_case v1.0.1\n   Compiling atomic-waker v1.1.2\n   Compiling try-lock v0.2.5\n   Compiling want v0.3.2\n   Compiling h2 v0.4.20\n   Compiling darling_core v0.20.11\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling witx v0.9.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling tower-service v0.3.3\n   Compiling const-oid v0.10.2\n   Compiling wiggle-macro v50.0.1\n   Compiling httpdate v1.0.3\n   Compiling tinyvec v1.13.3\n   Compiling unicode-normalization v0.1.26\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling sync_wrapper v1.0.2\n   Compiling ipnet v2.12.2\n   Compiling tower-layer v0.3.3\n   Compiling autocfg v1.5.1\n   Compiling openssl-probe v0.2.2\n   Compiling base64 v0.23.1\n   Compiling winnow v1.0.5\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling hyper-util v0.1.21\n   Compiling rustls-native-certs v0.8.5\n   Compiling num-traits v0.2.19\n   Compiling tower v0.5.3\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling wiggle v50.0.1\n   Compiling aho-corasick v1.1.5\n   Compiling serde_spanned v1.1.2\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling syn v1.0.109\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling konst_macro_rules v0.2.19\n   Compiling borrow-or-share v0.2.4\n   Compiling regex-syntax v0.8.11\n   Compiling unicode-xid v0.2.6\n   Compiling ryu v1.0.23\n   Compiling serde_urlencoded v0.7.1\n   Compiling const_format_proc_macros v0.2.37\n   Compiling derive_builder_macro v0.20.2\n   Compiling regex-automata v0.4.18\n   Compiling fluent-uri v0.4.1\n   Compiling konst v0.2.20\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling wasmtime-wasi v50.0.1\n   Compiling pubgrub v0.4.0\n   Compiling hyper-rustls v0.27.10\n   Compiling tower-http v0.6.11\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling foldhash v0.1.5\n   Compiling glob v0.3.4\n   Compiling iana-time-zone v0.1.65\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling hashbrown v0.15.5\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling regex v1.13.1\n   Compiling const_format v0.2.37\n   Compiling derive_builder v0.20.2\n   Compiling strum_macros v0.27.2\n   Compiling getset v0.1.7\n   Compiling cty v0.2.2\n   Compiling base64 v0.22.1\n   Compiling strum v0.27.2\n   Compiling chrono v0.4.45\n   Compiling oci-spec v0.10.0\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling dprint-core-macros v0.1.0\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling dprint-core v0.71.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling hex v0.4.3\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling zlib-rs v0.6.8\n   Compiling oci-client v0.18.0\n   Compiling dprint-plugin-markdown v0.27.1\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12m 17s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test tmp_alias_test.wado`\n[00:00:00.0018] tmp_alias_test.wado:25:5: error: parse error: expected `}`\n</stderr>\n<stdout>\n[583ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  tmp_alias_test.wado (compile failed): tmp_alias_test.wado:25:5: parse error: expected `}`\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    588ms\n\ncompile failures:\n    tmp_alias_test.wado\n        tmp_alias_test.wado:25:5: parse error: expected `}`\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "tmp_alias_test.wado",
+          "content": "use { SseParser } from \"core:http_client\";\nuse { Url } from \"core:url\";\n\nstruct S {\n    l: List<i32>,\n    s: String,\n}\n\nimpl S {\n    fn f(&self) -> i32 {\n        let mut x = self.l;\n        x.push(1);\n        let mut t = self.s;\n        t.push_str(\"x\");\n        return x.len();\n    }\n}\n\ntest \"copy\" {\n    let s = S { l: [], s: \"a\" };\n    assert s.f() == 1;\n    assert s.f() == 1;\n    assert s.l.len() == 0;\n    assert s.s == \"a\";\n}\n\ntest \"sse data across chunks keeps first view\" {\n    let mut parser = SseParser::new();\n    parser.feed(\"data: first\\n\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"data: second\\n\\n\".bytes().collect());\n    let e = parser.next_event().unwrap().unwrap();\n    assert e.data == \"first\\nsecond\";\n}\n\ntest \"sse carry line then new chunk overwrites\" {\n    let mut parser = SseParser::new();\n    parser.feed(\"data: ab\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"cd\\n\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"event: zz\\n\\n\".bytes().collect());\n    let e = parser.next_event().unwrap().unwrap();\n    assert e.data == \"abcd\";\n    assert e.event == \"zz\";\n}\n\ntest \"ipv4-mapped host roundtrip and idna\" {\n    assert Url::from_str(\"http://[::1]:8080/\").unwrap().authority() == \"[::1]:8080\";\n    assert Url::from_str(\"http://a_b.com/\").is_ok();\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "tmp_alias_test.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test tmp_alias_test.wado`\n[00:00:00.0284] tmp_alias_test.wado:1:7: error: symbol 'SseParser' is `internal` to 'core:http_client' and cannot be imported from another package; mark it `pub` to export it across packages\n</stderr>\n<stdout>\n[575ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  tmp_alias_test.wado (compile failed): tmp_alias_test.wado:1:7: symbol 'SseParser' is `internal` to 'core:http_client' and cannot be imported from another package; mark it `pub` to export it across packages\n\ncompile: 0 ok, 1 failed  [cpu: 29ms]\ntest:    0 passed, 0 failed\nwall:    607ms\n\ncompile failures:\n    tmp_alias_test.wado\n        tmp_alias_test.wado:1:7: symbol 'SseParser' is `internal` to 'core:http_client' and cannot be imported from another package; mark it `pub` to export it across packages\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "--help"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test --help`\nUsage: wado test [options] [files or directories...]\n\nDiscovers **/*.wado under the project root (honours .gitignore, .gitmodules,\ndot-prefixed entries, nested wado.toml, and [test].exclude in wado.toml).\n\nOptions:\n  --filter <pattern>                             Keep only files whose path matches the wildcard pattern (`*`, `?`, `[...]`)\n  --test-name <pattern>                          Run only `test \"name\"` blocks whose name contains this substring (repeatable; case-sensitive)\n  --exclude <pattern>                            Drop files whose path matches the glob (repeatable; extends [test].exclude)\n  -p, --parallel <N>                             Number of parallel workers (default: num CPUs)\n  --format <name>                                Output format: heartbeat (default), verbose, tap\n  --dir <path>                                   Preopen directory for WASI filesystem access\n                                                 Use --dir host::guest to specify different guest path\n  --no-dir                                       Do not preopen any directories (disables the default)\n  --no-run                                       Compile (and refresh Kiln caches) but skip the wasmtime execution phase\n  --profile <mode>                               Profile the guest across one file's tests: guest[,path[,interval_ms]]\n                                                 (default: profile.json, 10ms). Runs serially, and nothing\n                                                 bounds a test that hangs — the profiler samples on the epoch\n                                                 deadline the per-test timeout was counted in\n  --coverage                                     Report the lines, branches and functions the tests ran; `--coverage=lcov,json,baseline`\n                                                 picks the files written to build/coverage/ (default: lcov)\n  --coverage-include deps,stdlib                 Measure the dependencies' modules too, or the `core:` modules\n                                                 when the package under test is the standard library\n  --coverage-baseline FILE                       Fail unless the regions left unrun are exactly those FILE lists\n                                                 (`--coverage=baseline` writes one)\n  --pgo                                          Run only the `#[workload]` tests and record what they ran into\n                                                 pgo/default.pgo, or pgo/<stem>.pgo for a program in no package\n  --help                                         Show this help message\n  -O <n>                                         Optimization level: -O0, -O1, -O2, -O3, -Os\n                                                 (default: -O2; -O1 under run, serve and test)\n  --optimize-inline-threshold <n>                Override inlining threshold (max statement count per function)\n  --optimize-inline-hot-callsite-threshold <n>   Override the inlining threshold at a call site the profile\n                                                 measured hot (default: 4x the inlining threshold)\n  --optimize-inline-cold-callsite-threshold <n>  Override the inlining threshold at a call site the profile\n                                                 measured cold (default: a quarter of the inlining threshold)\n  --optimize-inline-growth <pct>                 Override how far inlining may grow the program, in percent\n  --optimize-iterations <n>                      Override number of fixed-point optimization iterations\n  --optimize-specializations <n>                 Override how many clones specializing a callee on constant\n                                                 arguments may mint; reaching it is a remark (--log-level info)\n  --optimize-threads <n>                         Threads the optimizer runs on; the output does not depend on it\n                                                 (default: the available cores, shared among the files compiled\n                                                 at once: 1 each under `wado test`)\n  --optimize-predictable-branch-threshold <pct>  The share of a branch's runs, in percent, one side must take for\n                                                 the profile to call the other side unlikely (default: 99)\n  --optimize-profile-summary-cutoff-hot <ppm>    The share of all runs, in parts per million, whose smallest count\n                                                 is the profile's hot line (default: 990000)\n  --optimize-profile-summary-cutoff-cold <ppm>   The share of all runs, in parts per million, whose smallest count\n                                                 is the profile's cold line (default: 999999)\n  --log-level <level>                            Log level: debug, info, warn, error, off (default: warn)\n  --allocator <mode>                             Allocator mode (default depends on target world):\n                                                 freelist, debug (test; no-reuse + 0xFF poison)\n  --no-cache                                     Bypass all build caches: re-run Kiln generators on every invocation,\n                                                 recompile generator wasm components from source, re-evaluate\n                                                 every `core:eval` program, and rerun every test file that passed before.\n                                                 The cache refreshes automatically, so this is normally unnecessary —\n                                                 it exists for benchmarking and cache-bug debugging.\n  -f <flag>                                      Toggle a codegen feature flag (repeatable; prefix no- to disable):\n                                                 branch-hinting   emit metadata.code.branch_hint entries (default: on)\n                                                 cold-paths       keep the cold_path() markers, the compiler's included (default: on)\n                                                 bare-asserts     assertion failures trap without a message (default: on at -Os)\n                                                 wide-arithmetic  native i64.mul_wide/add128/sub128 (default: on)\n                                                 contract-checks  check the contract of a call marked unchecked (default: on in the test world, at -O0 and -O1)\n                                                 pgo              apply the entry's profile, pgo/default.pgo or pgo/<stem>.pgo (default: on; off under wado test --pgo)\n  --no-lint                                      Report no lint warnings, and skip the passes only lints need\n  --lint                                         Report lint warnings in the package's own modules,\n                                                 `#![generated]` ones aside (the default; undoes --no-lint)\n  --lint-generated                               Report lint warnings in `#![generated]` modules too\n  --collector <mode>                             GC collector (default: copying):\n                                                 copying, drc (deferred ref-counting), null (never collects)\n  --gc-heap-initial <size>                       GC heap a guest starts with (default: 256m)\n                                                 Bytes, or a k / m / g suffix. The copying collector splits it\n                                                 into two semi-spaces, so a program allocates through half\n  --max-memory <size>                            The most each of the guest's memories, its GC heap among them,\n                                                 may grow to (default: no limit). Bytes, or a k / m / g suffix.\n                                                 The GC heap starts no larger than it\n  --function-alignment <bytes>                   Start each compiled function at a multiple of <bytes>, a power\n                                                 of two (default: Cranelift's own, 32 on x86-64). Where an\n                                                 unchanged function lands moves a timing by a few percent, so\n                                                 an A/B of two builds holds it fixed\n  --no-spectre-mitigation                        Drop the Spectre guard on each memory access wasmtime bounds-\n                                                 checks: every access to the GC heap and to core:linear's\n                                                 LinearArray64. Such a read runs faster, and the guest may read\n                                                 host memory under speculation. For benchmarks and for guests\n                                                 you trust\n  --report-fuel                                  Meter the guest in wasmtime fuel (about one unit per Wasm\n                                                 instruction) and report what it spent: per program (run), per\n                                                 test (test), per request (serve, one request at a time).\n                                                 A test's core:fuel regions are reported too.\n                                                 Pure computation spends the same fuel on every machine; a guest\n                                                 waiting on I/O can loop more or less, as the host answers\n  --deny-process                                 Turn off core:process: the guest may not spawn a host program,\n                                                 even one confined to its own grants\n  --process-read <path>                          Let a child the guest spawns read and execute <path>, beyond\n                                                 the guest's grants and the system baseline (a toolchain under\n                                                 HOME, say). Repeatable; the guest itself gains nothing.\n                                                 `[process] read` in ~/.config/wado/config.toml adds the same\n  --process-trace                                Watch each file a child the guest spawns opens, creates or\n                                                 removes, and name each path the sandbox refused it, with the\n                                                 grant that would allow it. Every such call waits on wado, so\n                                                 children run slower. Linux only\n  --retain-memory                                Keep the memory wado frees for reuse instead of returning it to\n                                                 the OS, which saves a compile rebuilding it (default: on, but\n                                                 off under serve, whose resident set would stay at its peak).\n                                                 A build without the mimalloc feature ignores it\n  --no-retain-memory                             Return the memory wado frees to the OS (undoes --retain-memory)\n  -D, --define NAME=value                        Override a #[param] compile-time parameter (repeatable)\n  --param-unknown <level>                        Policy for a -D matching no #[param]: error, warn, ignore (default: error)\n  --param-invalid <level>                        Policy for an unconvertible override value: error, warn, ignore (default: error)\n  --param-missing <level>                        Policy for a parameter with no override: error, warn, ignore (default: ignore)\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/lib/core/tmp_review_test.wado",
+          "content": "use { SseParser } from \"core:http_client\";\nuse { Url } from \"core:url\";\n\nstruct S {\n    l: List<i32>,\n    s: String,\n}\n\nimpl S {\n    fn f(&self) -> i32 {\n        let mut x = self.l;\n        x.push(1);\n        let mut t = self.s;\n        t.push_str(\"x\");\n        return x.len();\n    }\n}\n\ntest \"copy\" {\n    let s = S { l: [], s: \"a\" };\n    assert s.f() == 1;\n    assert s.f() == 1;\n    assert s.l.len() == 0;\n    assert s.s == \"a\";\n}\n\ntest \"sse data across chunks keeps first view\" {\n    let mut parser = SseParser::new();\n    parser.feed(\"data: first\\n\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"data: second\\n\\n\".bytes().collect());\n    let e = parser.next_event().unwrap().unwrap();\n    assert e.data == \"first\\nsecond\";\n}\n\ntest \"sse carry line then new chunk overwrites\" {\n    let mut parser = SseParser::new();\n    parser.feed(\"data: ab\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"cd\\n\".bytes().collect());\n    assert parser.next_event() matches { null };\n    parser.feed(\"event: zz\\n\\n\".bytes().collect());\n    let e = parser.next_event().unwrap().unwrap();\n    assert e.data == \"abcd\";\n    assert e.event == \"zz\";\n}\n\ntest \"ipv6 authority\" {\n    assert Url::from_str(\"http://[::1]:8080/\").unwrap().authority() == \"[::1]:8080\";\n    assert Url::from_str(\"http://a_b.com/\").is_ok();\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "--format",
+            "verbose",
+            "wado-compiler/lib/core/tmp_review_test.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test --format verbose wado-compiler/lib/core/tmp_review_test.wado`\n</stderr>\n<stdout>\n[2.34s] Compiled wado-compiler/lib/core/tmp_review_test.wado (1.76s)\n[2.47s] Loaded wado-compiler/lib/core/tmp_review_test.wado (127ms)\nRunning tests in wado-compiler/lib/core/tmp_review_test.wado...\n  ok   copy (76ms)\n  ok   sse data across chunks keeps first view (76ms)\n  ok   sse carry line then new chunk overwrites (76ms)\n  ok   ipv6 authority (76ms)\n\ncompile: 1 ok, 0 failed  [cpu: 1.76s]\nload:    1 ok, 0 failed  [cpu: 127ms]\ntest:    4 passed, 0 failed  [cpu: 305ms]\nwall:    2.55s\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "parse_authority\\(|pub fn authority|pub fn query_get_all",
+          "path": "wado-compiler/lib/core/url.wado",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/lib/core/url.wado",
+          "offset": 604,
+          "limit": 45
+        },
+        "is_error": false,
+        "output": null
+      }
+    ],
+    "usage": {
+      "input_tokens": 20,
+      "output_tokens": 12418,
+      "cache_creation_input_tokens": 141427,
+      "cache_read_input_tokens": 481197,
+      "long_prompts": null
+    },
+    "requests": [
+      {
+        "started": 0.000001422,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 3178,
+          "cache_creation_input_tokens": 52178,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 34.244147199,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 107,
+          "cache_creation_input_tokens": 3364,
+          "cache_read_input_tokens": 52178,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 35.800885043,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2842,
+          "cache_creation_input_tokens": 6107,
+          "cache_read_input_tokens": 55542,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 803.117861869,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1150,
+          "cache_creation_input_tokens": 70430,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 815.968512272,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 78,
+          "cache_creation_input_tokens": 1654,
+          "cache_read_input_tokens": 70430,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 817.873917088,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 835,
+          "cache_creation_input_tokens": 3263,
+          "cache_read_input_tokens": 72084,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 827.105582351,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1370,
+          "cache_creation_input_tokens": 1309,
+          "cache_read_input_tokens": 75347,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 841.991657341,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 201,
+          "cache_creation_input_tokens": 2304,
+          "cache_read_input_tokens": 76656,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 844.536159393,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2657,
+          "cache_creation_input_tokens": 818,
+          "cache_read_input_tokens": 78960,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
