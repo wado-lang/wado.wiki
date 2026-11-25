@@ -1,0 +1,659 @@
+{
+  "base": "7b4b7ac6014f5dcd07747002248a9c38e88c61b7",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/elaborator/item.rs",
+        "summary": "Struct field defaults are not walked each as a statement of their own, so a type error in one field default silently swallows the \"cannot infer\" diagnostic of an unrelated slot in another field default.",
+        "detail": "This PR made a reported error settle, without any report, every open variable minted in the same statement (`Report::covers` compares `self.statement == origin.statement`, and two `None`s count as equal). It wraps each parameter default in `in_statement` (`check_param_default`, `run_default_walk`) so one default's error does not cover another's open slot; fixture param_default_errors_report_each_error tests this. `resolve_field_defaults` (called from `resolve_struct` inside the item's `as_body`) still walks every field default with `statement == None`. With `struct S { a: i32 = \"y\", b: i32 = pick(none()) }`, the mismatch at `a` is noted with statement None. `none()`'s `T`, also minted with statement None, is then closed to the error type by `absorb_reports`, and its \"cannot infer type parameter `T` of function `pick`\" is never reported. Reproduced: the same two defaults written as function parameter defaults report both the mismatch (14:18) and the cannot-infer (14:32), while the struct reports only the mismatch at 10:14. Local struct field defaults (`resolve_local_field_defaults`) are walked the same way, without their own statement.",
+        "line": 0,
+        "repro": {
+          "patch": "diff --git a/probe5.wado b/probe5.wado\nnew file mode 100644\nindex 00000000000..fc5d28538d6\n--- /dev/null\n+++ b/probe5.wado\n@@ -0,0 +1,20 @@\n+fn none<T>() -> Option<T> {\n+    return null;\n+}\n+\n+fn pick<T>(_o: Option<T>) -> i32 {\n+    return 1;\n+}\n+\n+struct S {\n+    a: i32 = \"y\",\n+    b: i32 = pick(none()),\n+}\n+\n+fn free(a: i32 = \"y\", b: i32 = pick(none())) -> i32 {\n+    return a + b;\n+}\n+\n+export fn run() {\n+    assert free(1, 2) == 3;\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe5.wado"
+          ],
+          "expect": "probe5.wado:10:14: error: type mismatch: expected 'i32', found 'String'",
+          "verified": true,
+          "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe5.wado`\n[00:00:00.4749] probe5.wado:10:14: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4752] probe5.wado:14:18: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4752] probe5.wado:14:32: error: cannot infer type parameter `T` of function `pick`; add a turbofish (`pick::<...>()`) or a type annotation\n</stderr>\n<stdout>\n</stdout>"
+        }
+      }
+    ],
+    "turns": 23,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\\.resolve_function\\(|\\.resolve_impl_item\\(|resolve_function_with_self\\(|\\.as_body\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "Stmt::(Item|Fn|Function|LocalFn)|resolve_local_fn|local_function",
+          "path": "wado-compiler/src/elaborator/stmt.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/stmt.rs",
+          "offset": 140,
+          "limit": 160
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe1.wado",
+          "content": "use { println, Stdout } from \"core:cli\";\n\nstruct Bx<T> {\n    v: T,\n}\n\nimpl<T> Bx<T> {\n    fn get(&self, d: Option<T> = null) -> i32 {\n        return 1;\n    }\n\n    fn mk(v: T, d: Option<T> = null) -> Bx<T> {\n        return Bx { v };\n    }\n\n    fn put<U>(&self, u: U, d: Option<U> = null) -> i32 {\n        return 2;\n    }\n\n    fn lst(&self, d: List<T> = []) -> i32 {\n        return d.len();\n    }\n}\n\nfn wide<T = i64>(x: i32, d: T = 0) -> i32 {\n    return x;\n}\n\nstruct S {}\n\nimpl S {\n    fn w<T = i64>(x: i32, d: T = 0) -> i32 {\n        return x;\n    }\n    fn lst<T>(x: T, d: List<T> = []) -> i32 {\n        return d.len();\n    }\n}\n\nexport fn run() with Stdout {\n    let b = Bx { v: 1 };\n    let a = b.get();\n    let c = Bx::mk(1);\n    let d = b.put(\"s\");\n    let e = b.lst();\n    let f = wide(1);\n    let g = S::w(1);\n    let h = S::lst(\"x\");\n    let i = Bx::<String>::mk(\"q\");\n    println(`{a} {c.v} {d} {e} {f} {g} {h} {i.v}`);\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe1.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling serde v1.0.229\n   Compiling libc v0.2.191\n   Compiling equivalent v1.0.3\n   Compiling log v0.4.35\n   Compiling cfg-if v1.0.5\n   Compiling shlex v2.0.1\n   Compiling find-msvc-tools v0.1.15\n   Compiling syn v3.0.9\n   Compiling jobserver v0.1.35\n   Compiling hashbrown v0.17.1\n   Compiling cc v1.11.0\n   Compiling anyhow v1.0.104\n   Compiling indexmap v2.14.2\n   Compiling memchr v2.8.3\n   Compiling libm v0.2.16\n   Compiling syn v2.0.119\n   Compiling itoa v1.0.18\n   Compiling bitflags v2.13.2\n   Compiling fnv v1.0.7\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling allocator-api2 v0.2.21\n   Compiling typenum v1.20.1\n   Compiling semver v1.0.28\n   Compiling leb128fmt v0.1.0\n   Compiling serde_json v1.0.154\n   Compiling thiserror v2.0.21\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling pin-project-lite v0.2.17\n   Compiling heck v0.5.0\n   Compiling synstructure v0.14.0\n   Compiling futures-core v0.3.34\n   Compiling bytes v1.12.1\n   Compiling futures-sink v0.3.34\n   Compiling bumpalo v3.20.3\n   Compiling rustc-hash v2.1.3\n   Compiling stable_deref_trait v1.2.1\n   Compiling target-lexicon v0.13.5\n   Compiling slab v0.4.12\n   Compiling cranelift-srcgen v0.137.1\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling generic-array v0.14.7\n   Compiling rustversion v1.0.23\n   Compiling futures-task v0.3.34\n   Compiling zerocopy v0.8.63\n   Compiling futures-io v0.3.34\n   Compiling ahash v0.8.12\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling fs_extra v1.3.0\n   Compiling thiserror v1.0.69\n   Compiling cranelift-isle v0.137.1\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling hashbrown v0.16.1\n   Compiling id-arena v2.3.0\n   Compiling gimli v0.33.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling thiserror-impl v1.0.69\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling zerovec-derive v0.11.7\n   Compiling zerofrom v0.1.8\n   Compiling futures-macro v0.3.34\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling yoke v0.8.4\n   Compiling cranelift-entity v0.137.1\n   Compiling zerovec v0.11.9\n   Compiling pulley-macros v50.0.1\n   Compiling displaydoc v0.2.7\n   Compiling futures-util v0.3.34\n   Compiling wasm-encoder v0.261.0\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling pulley-interpreter v50.0.1\n   Compiling cobs v0.3.0\n   Compiling tokio-macros v2.7.2\n   Compiling mio v1.2.4\n   Compiling socket2 v0.6.5\n   Compiling crc32fast v1.5.4\n   Compiling crossbeam-utils v0.8.23\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling postcard v1.1.3\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling encoding_rs v0.8.44\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling litemap v0.8.3\n   Compiling writeable v0.6.4\n   Compiling unicode-width v0.2.3\n   Compiling rustix v1.1.6\n   Compiling utf_types v1.0.0\n   Compiling zeroize v1.9.1\n   Compiling crossbeam-epoch v0.9.21\n   Compiling utf8_iter v1.1.0\n   Compiling icu_locale_core v2.4.0\n   Compiling digest v0.10.7\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling arbitrary v1.5.0\n   Compiling simdutf8 v0.1.5\n   Compiling cpp_demangle v0.5.1\n   Compiling aws-lc-rs v1.19.0\n   Compiling icu_normalizer_data v2.4.0\n   Compiling crossbeam-deque v0.8.8\n   Compiling cpufeatures v0.2.17\n   Compiling core_detect v1.0.0\n   Compiling linux-raw-sys v0.12.1\n   Compiling cranelift-codegen v0.137.1\n   Compiling multiversion_no_op v1.0.0\n   Compiling icu_properties_data v2.4.0\n   Compiling scopeguard v1.2.0\n   Compiling tracing v0.1.44\n   Compiling sha2 v0.10.9\n   Compiling cranelift-control v0.137.1\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling either v1.19.0\n   Compiling rayon-core v1.13.0\n   Compiling termcolor v1.4.1\n   Compiling arraydeque v0.5.1\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling percent-encoding v2.3.2\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling wit-parser v0.261.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling cpufeatures v0.3.1\n   Compiling rand_core v0.10.1\n   Compiling untrusted v0.9.0\n   Compiling rustc-demangle v0.1.28\n   Compiling fixedbitset v0.4.2\n   Compiling getrandom v0.4.3\n   Compiling petgraph v0.6.5\n   Compiling wasmtime-environ v50.0.1\n   Compiling wasm-metadata v0.261.0\n   Compiling wat v1.261.0\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling wit-component v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling futures-executor v0.3.34\n   Compiling hybrid-array v0.4.15\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling httparse v1.10.1\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling leb128 v0.2.7\n   Compiling subtle v2.6.1\n   Compiling wast v35.0.2\n   Compiling debugid v0.8.0\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling futures v0.3.34\n   Compiling idna v1.1.0\n   Compiling cranelift-native v0.137.1\n   Compiling cranelift-frontend v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling strsim v0.11.1\n   Compiling fastrand v2.5.0\n   Compiling atomic-waker v1.1.2\n   Compiling ident_case v1.0.1\n   Compiling try-lock v0.2.5\n   Compiling want v0.3.2\n   Compiling darling_core v0.20.11\n   Compiling h2 v0.4.20\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling witx v0.9.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling tower-service v0.3.3\n   Compiling const-oid v0.10.2\n   Compiling wiggle-macro v50.0.1\n   Compiling httpdate v1.0.3\n   Compiling tinyvec v1.13.3\n   Compiling unicode-normalization v0.1.26\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling sha2 v0.11.1\n   Compiling darling v0.20.11\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling sync_wrapper v1.0.2\n   Compiling winnow v1.0.5\n   Compiling ipnet v2.12.2\n   Compiling tower-layer v0.3.3\n   Compiling autocfg v1.5.1\n   Compiling openssl-probe v0.2.2\n   Compiling base64 v0.23.1\n   Compiling rustls-native-certs v0.8.5\n   Compiling hyper-util v0.1.21\n   Compiling num-traits v0.2.19\n   Compiling tower v0.5.3\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling aho-corasick v1.1.5\n   Compiling serde_spanned v1.1.2\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling syn v1.0.109\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling wiggle v50.0.1\n   Compiling konst_macro_rules v0.2.19\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling borrow-or-share v0.2.4\n   Compiling unicode-xid v0.2.6\n   Compiling regex-syntax v0.8.11\n   Compiling ryu v1.0.23\n   Compiling serde_urlencoded v0.7.1\n   Compiling regex-automata v0.4.18\n   Compiling derive_builder_macro v0.20.2\n   Compiling const_format_proc_macros v0.2.37\n   Compiling fluent-uri v0.4.1\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling konst v0.2.20\n   Compiling wasmtime-wasi v50.0.1\n   Compiling pubgrub v0.4.0\n   Compiling hyper-rustls v0.27.10\n   Compiling tower-http v0.6.11\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling foldhash v0.1.5\n   Compiling glob v0.3.4\n   Compiling iana-time-zone v0.1.65\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling hashbrown v0.15.5\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling const_format v0.2.37\n   Compiling derive_builder v0.20.2\n   Compiling regex v1.13.1\n   Compiling strum_macros v0.27.2\n   Compiling getset v0.1.7\n   Compiling cty v0.2.2\n   Compiling strum v0.27.2\n   Compiling base64 v0.22.1\n   Compiling chrono v0.4.45\n   Compiling oci-spec v0.10.0\n   Compiling dprint-core-macros v0.1.0\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling dprint-core v0.71.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling zlib-rs v0.6.8\n   Compiling hex v0.4.3\n   Compiling oci-client v0.18.0\n   Compiling dprint-plugin-markdown v0.27.1\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11m 58s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe1.wado`\n[00:00:00.4985] probe1.wado:8:19: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:12:17: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:16:22: warning: parameter `u` is never used; name it `_u` if that is deliberate\n[00:00:00.4986] probe1.wado:16:28: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:25:26: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:32:27: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:35:15: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.4986] probe1.wado:42:9: warning: variable `a` is never used; name it `_a` if that is deliberate\n[00:00:00.4986] probe1.wado:43:9: warning: variable `c` is never used; name it `_c` if that is deliberate\n[00:00:00.4986] probe1.wado:44:9: warning: variable `d` is never used; name it `_d` if that is deliberate\n[00:00:00.4986] probe1.wado:45:9: warning: variable `e` is never used; name it `_e` if that is deliberate\n[00:00:00.4986] probe1.wado:46:9: warning: variable `f` is never used; name it `_f` if that is deliberate\n[00:00:00.4986] probe1.wado:47:9: warning: variable `g` is never used; name it `_g` if that is deliberate\n[00:00:00.4986] probe1.wado:48:9: warning: variable `h` is never used; name it `_h` if that is deliberate\n[00:00:00.4986] probe1.wado:49:9: warning: variable `i` is never used; name it `_i` if that is deliberate\n</stderr>\n<stdout>\n{a} {c.v} {d} {e} {f} {g} {h} {i.v}\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator.rs",
+          "offset": 2150,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn with_lent_semantics",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-A": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn split_off|fn lens|default_overlays",
+          "path": "wado-compiler/src/elaborator/sem/types.rs",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe2.wado",
+          "content": "fn none<T>() -> Option<T> {\n    return null;\n}\n\nfn empty<T>() -> List<T> {\n    return [];\n}\n\nstruct Cfg {\n    a: Option<i64> = none(),\n    b: List<String> = empty(),\n    f: fn() -> i32 = || {\n        let o = none();\n        let p: Option<i64> = o;\n        let l = empty();\n        let q: List<i64> = l;\n        return q.len();\n    },\n}\n\nfn take(x: i32, o: Option<i64> = none(), f: fn() -> i32 = || {\n    let o2 = none();\n    let p: Option<i64> = o2;\n    return 3;\n}) -> i32 {\n    return x + f();\n}\n\nfn site_one() -> i32 {\n    let c = Cfg {};\n    return take(1) + (c.f)();\n}\n\nfn site_two() -> i32 {\n    let c = Cfg { a: null };\n    return take(2) + (c.f)() + c.b.len();\n}\n\ntest \"defaults at many sites\" {\n    assert site_one() == 4;\n    assert site_two() == 5;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "probe2.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test probe2.wado`\n[00:00:00.0533] probe2.wado:14:13: warning: variable `p` is never used; name it `_p` if that is deliberate\n[00:00:00.0534] probe2.wado:21:17: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0534] probe2.wado:23:9: warning: variable `p` is never used; name it `_p` if that is deliberate\n</stderr>\n<stdout>\n[443ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 299ms]\nload:    1 ok, 0 failed  [cpu: 3ms]\ntest:    1 passed, 0 failed  [cpu: 4ms]\nwall:    755ms\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/infer_hole.rs",
+          "offset": 1214,
+          "limit": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe3.wado",
+          "content": "export fn run() {\n    let s = { a: [], b: 1 };\n    let _n = s.b;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe3.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe3.wado`\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe3.wado",
+          "content": "fn none<T>() -> Option<T> {\n    return null;\n}\n\nexport fn run() {\n    let o = none();\n    let s = { a: o, b: 1 };\n    let _n = s.b;\n    let _p: Option<i32> = o;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe3.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe3.wado`\n[00:00:00.4781] probe3.wado:6:13: error: cannot infer type parameter `T` of function `none`; add a turbofish (`none::<...>()`) or a type annotation\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn static_owner_key",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/call.rs",
+          "offset": 3190,
+          "limit": 240
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe4.wado",
+          "content": "struct Bx<T> {\n    v: T,\n}\n\nimpl<T> Bx<T> {\n    fn g(&self, d: List<T> = []) -> i32 {\n        return d.len();\n    }\n\n    fn mk(v: T, d: Option<T> = null) -> Bx<T> {\n        return Bx { v };\n    }\n}\n\ntrait Tr {\n    fn pick(&self, o: Option<Self> = null) -> i32;\n}\n\nimpl Tr for i32 {\n    fn pick(&self, o: Option<i32>) -> i32 {\n        return 1;\n    }\n}\n\nfn h<U>(b: &Bx<U>, u: U) -> i32 {\n    let c = Bx::mk(u);\n    return b.g() + c.g();\n}\n\nfn t<X: Tr>(x: &X) -> i32 {\n    return x.pick();\n}\n\ntest \"generic callers\" {\n    let b = Bx { v: 1 };\n    assert h(&b, 2) == 0;\n    let n: i32 = 4;\n    assert t(&n) == 1;\n    assert n.pick() == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "probe4.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test probe4.wado`\n[00:00:00.0515] probe4.wado:10:17: warning: parameter `d` is never used; name it `_d` if that is deliberate\n[00:00:00.0645] probe4.wado:31:12: error: missing effects required by 'pick': its trait leaves them to the impl, so declare `with _`\n</stderr>\n<stdout>\n[440ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe4.wado (compile failed): probe4.wado:31:12: missing effects required by 'pick': its trait leaves them to the impl, so declare `with _`\n\ncompile: 0 ok, 1 failed  [cpu: 67ms]\ntest:    0 passed, 0 failed\nwall:    510ms\n\ncompile failures:\n    probe4.wado\n        probe4.wado:31:12: missing effects required by 'pick': its trait leaves them to the impl, so declare `with _`\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe4.wado",
+          "content": "struct Bx<T> {\n    v: T,\n}\n\nimpl<T> Bx<T> {\n    fn g(&self, d: List<T> = []) -> i32 {\n        return d.len();\n    }\n\n    fn mk(v: T, d: Option<T> = null) -> Bx<T> {\n        return Bx { v };\n    }\n}\n\ntrait Tr with () {\n    fn pick(&self, o: Option<Self> = null) -> i32;\n}\n\nimpl Tr for i32 {\n    fn pick(&self, o: Option<i32>) -> i32 {\n        return 1;\n    }\n}\n\nfn h<U>(b: &Bx<U>, u: U) -> i32 {\n    let c = Bx::mk(u);\n    return b.g() + c.g();\n}\n\nfn t<X: Tr>(x: &X) -> i32 {\n    return x.pick();\n}\n\ntest \"generic callers\" {\n    let b = Bx { v: 1 };\n    assert h(&b, 2) == 0;\n    let n: i32 = 4;\n    assert t(&n) == 1;\n    assert n.pick() == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "probe4.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test probe4.wado`\n[00:00:00.0530] probe4.wado:10:17: warning: parameter `d` is never used; name it `_d` if that is deliberate\n</stderr>\n<stdout>\n[437ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 317ms]\nload:    1 ok, 0 failed  [cpu: 2ms]\ntest:    1 passed, 0 failed  [cpu: 4ms]\nwall:    765ms\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/item.rs",
+          "offset": 1240,
+          "limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn resolve_field_defaults",
+          "path": "wado-compiler/src/elaborator",
+          "output_mode": "content",
+          "-A": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe5.wado",
+          "content": "fn none<T>() -> Option<T> {\n    return null;\n}\n\nfn pick<T>(_o: Option<T>) -> i32 {\n    return 1;\n}\n\nstruct S {\n    a: i32 = \"y\",\n    b: i32 = pick(none()),\n}\n\nfn free(a: i32 = \"y\", b: i32 = pick(none())) -> i32 {\n    return a + b;\n}\n\nexport fn run() {\n    assert free(1, 2) == 3;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe5.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe5.wado`\n[00:00:00.4668] probe5.wado:10:14: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4670] probe5.wado:14:18: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4671] probe5.wado:14:32: error: cannot infer type parameter `T` of function `pick`; add a turbofish (`pick::<...>()`) or a type annotation\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/infer_hole.rs",
+          "offset": 1300,
+          "limit": 45
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/infer_hole.rs",
+          "offset": 1610,
+          "limit": 50
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn is_settled",
+          "path": "wado-compiler/src/elaborator",
+          "output_mode": "content",
+          "-A": 15
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator.rs",
+          "offset": 2060,
+          "limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/type_table.rs",
+          "offset": 1925,
+          "limit": 50
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/type_table.rs",
+          "offset": 1880,
+          "limit": 45
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe6.wado",
+          "content": "fn empty<T>() -> List<T> {\n    return [];\n}\n\ntrait Pick {\n    fn other(&self, xs: List<i32> = empty(), bad: i32 = \"s\") -> i32 {\n        return xs.len() + bad;\n    }\n}\n\nstruct One {}\n\nimpl Pick for One {}\n\nstruct Two {}\n\nimpl Pick for Two {\n    fn other(&self, xs: List<i32>, bad: i32) -> i32 {\n        return 5;\n    }\n}\n\nexport fn run() {\n    assert One {}.other() == 0;\n    assert Two {}.other() == 5;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "run",
+            "probe6.wado"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe6.wado`\n[00:00:00.4670] probe6.wado:6:57: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4673] probe6.wado:24:12: error: type mismatch: expected 'i32', found 'String'\n[00:00:00.4674] probe6.wado:25:12: error: type mismatch: expected 'i32', found 'String'\n</stderr>\n<stdout>\n</stdout>"
+      }
+    ],
+    "usage": {
+      "input_tokens": 48,
+      "output_tokens": 18157,
+      "cache_creation_input_tokens": 331264,
+      "cache_read_input_tokens": 3485448,
+      "long_prompts": {
+        "input_tokens": 48,
+        "output_tokens": 18157,
+        "cache_creation_input_tokens": 331264,
+        "cache_read_input_tokens": 3485448,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001966,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 1206,
+          "cache_creation_input_tokens": 139619,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 12.272290091,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 180,
+          "cache_creation_input_tokens": 1768,
+          "cache_read_input_tokens": 139619,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 14.202674337,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 111,
+          "cache_creation_input_tokens": 275,
+          "cache_read_input_tokens": 141387,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 15.533259993,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2164,
+          "cache_creation_input_tokens": 3383,
+          "cache_read_input_tokens": 141662,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 755.186530526,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1660,
+          "cache_creation_input_tokens": 153672,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 773.11420573,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 567,
+          "cache_creation_input_tokens": 3788,
+          "cache_read_input_tokens": 153672,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 778.892368397,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 928,
+          "cache_creation_input_tokens": 1734,
+          "cache_read_input_tokens": 157460,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 788.683680804,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 903,
+          "cache_creation_input_tokens": 1352,
+          "cache_read_input_tokens": 159194,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 798.304011161,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 425,
+          "cache_creation_input_tokens": 1448,
+          "cache_read_input_tokens": 160546,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 803.344244877,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 348,
+          "cache_creation_input_tokens": 595,
+          "cache_read_input_tokens": 161994,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 807.013967738,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 876,
+          "cache_creation_input_tokens": 582,
+          "cache_read_input_tokens": 162589,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 816.59165833,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 409,
+          "cache_creation_input_tokens": 1897,
+          "cache_read_input_tokens": 163171,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 821.005480445,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1275,
+          "cache_creation_input_tokens": 4761,
+          "cache_read_input_tokens": 165068,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 833.894827071,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 525,
+          "cache_creation_input_tokens": 1738,
+          "cache_read_input_tokens": 169829,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 839.26254276,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1428,
+          "cache_creation_input_tokens": 855,
+          "cache_read_input_tokens": 171567,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 853.383928613,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 812,
+          "cache_creation_input_tokens": 3874,
+          "cache_read_input_tokens": 172422,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 861.514377909,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 567,
+          "cache_creation_input_tokens": 1132,
+          "cache_read_input_tokens": 176296,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 867.103997232,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 257,
+          "cache_creation_input_tokens": 2370,
+          "cache_read_input_tokens": 177428,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 869.78984917,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 987,
+          "cache_creation_input_tokens": 934,
+          "cache_read_input_tokens": 179798,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 880.507543561,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 373,
+          "cache_creation_input_tokens": 1750,
+          "cache_read_input_tokens": 180732,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 884.779410791,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 107,
+          "cache_creation_input_tokens": 1260,
+          "cache_read_input_tokens": 182482,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 886.12171311,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1133,
+          "cache_creation_input_tokens": 1048,
+          "cache_read_input_tokens": 183742,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 897.858643395,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 916,
+          "cache_creation_input_tokens": 1429,
+          "cache_read_input_tokens": 184790,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 11444,
+    "output_tokens": 731,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
