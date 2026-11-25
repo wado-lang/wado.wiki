@@ -1,0 +1,41 @@
+{
+  "base": "aa6e586b4b1caba9dfe62d79d945e9fa59a2e371",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 4,
+      "output_tokens": 116,
+      "cache_creation_input_tokens": 4914,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [
+      {
+        "started": 0.000001862,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 116,
+          "cache_creation_input_tokens": 4914,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
