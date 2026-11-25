@@ -1,0 +1,749 @@
+{
+  "base": "7b4b7ac6014f5dcd07747002248a9c38e88c61b7",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 29,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "resolve_function\\(|resolve_impl_item\\(|walk_trait_body\\(|resolve_resource_default\\(|resolve_synthesize_request_marker\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/item.rs",
+          "offset": 1925,
+          "limit": 90
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn (resolve_local_fn|resolve_local_item|resolve_item_stmt)|Stmt::Item|Stmt::Fn|LocalFn",
+          "path": "wado-compiler/src/elaborator",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/stmt.rs",
+          "offset": 150,
+          "limit": 160
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "tagged_templates",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-C": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/tagged_template.rs",
+          "limit": 90
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/call.rs",
+          "offset": 3190,
+          "limit": 260
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/method_lookup.rs",
+          "offset": 4395,
+          "limit": 75
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/method_lookup.rs",
+          "offset": 4290,
+          "limit": 110
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_default_generic.wado",
+          "content": "struct S {\n    n: i32,\n}\n\nimpl S {\n    fn pick<T>(&self, x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n\n    fn spick<T>(x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n\n    fn mpick<T>(&mut self, x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n}\n\ntrait Tr {\n    fn tpick<T>(&self, x: T, o: Option<T> = null) -> i32;\n}\n\nimpl Tr for S {\n    fn tpick<T>(&self, x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n}\n\nfn via<X: Tr>(x: &X) -> i32 {\n    return x.tpick(5);\n}\n\ntest \"defaults over a generic method's own slot\" {\n    let s = S { n: 1 };\n    assert s.pick(5) == 1;\n    assert S::spick(5) == 1;\n    let mut l: List<S> = [S { n: 1 }];\n    assert l[0].mpick(5) == 1;\n    assert via(&s) == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Glob",
+        "input": {
+          "pattern": "wado-compiler/tests/*.rs"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_default_generic.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling serde v1.0.229\n   Compiling libc v0.2.191\n   Compiling equivalent v1.0.3\n   Compiling log v0.4.35\n   Compiling cfg-if v1.0.5\n   Compiling shlex v2.0.1\n   Compiling syn v3.0.9\n   Compiling find-msvc-tools v0.1.15\n   Compiling hashbrown v0.17.1\n   Compiling jobserver v0.1.35\n   Compiling anyhow v1.0.104\n   Compiling cc v1.11.0\n   Compiling indexmap v2.14.2\n   Compiling memchr v2.8.3\n   Compiling libm v0.2.16\n   Compiling syn v2.0.119\n   Compiling itoa v1.0.18\n   Compiling bitflags v2.13.2\n   Compiling fnv v1.0.7\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling typenum v1.20.1\n   Compiling zmij v1.0.23\n   Compiling allocator-api2 v0.2.21\n   Compiling semver v1.0.28\n   Compiling leb128fmt v0.1.0\n   Compiling serde_json v1.0.154\n   Compiling thiserror v2.0.21\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling pin-project-lite v0.2.17\n   Compiling heck v0.5.0\n   Compiling synstructure v0.14.0\n   Compiling futures-core v0.3.34\n   Compiling bytes v1.12.1\n   Compiling futures-sink v0.3.34\n   Compiling bumpalo v3.20.3\n   Compiling rustc-hash v2.1.3\n   Compiling stable_deref_trait v1.2.1\n   Compiling target-lexicon v0.13.5\n   Compiling slab v0.4.12\n   Compiling cranelift-srcgen v0.137.1\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling generic-array v0.14.7\n   Compiling zerocopy v0.8.63\n   Compiling futures-io v0.3.34\n   Compiling rustversion v1.0.23\n   Compiling futures-task v0.3.34\n   Compiling ahash v0.8.12\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling hashbrown v0.16.1\n   Compiling id-arena v2.3.0\n   Compiling fs_extra v1.3.0\n   Compiling thiserror v1.0.69\n   Compiling cranelift-isle v0.137.1\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling gimli v0.33.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling zerovec-derive v0.11.7\n   Compiling futures-macro v0.3.34\n   Compiling zerofrom v0.1.8\n   Compiling yoke v0.8.4\n   Compiling pulley-macros v50.0.1\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling cranelift-entity v0.137.1\n   Compiling zerovec v0.11.9\n   Compiling displaydoc v0.2.7\n   Compiling futures-util v0.3.34\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling wasm-encoder v0.261.0\n   Compiling pulley-interpreter v50.0.1\n   Compiling cobs v0.3.0\n   Compiling thiserror-impl v1.0.69\n   Compiling tokio-macros v2.7.2\n   Compiling signal-hook-registry v1.4.8\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.4\n   Compiling crossbeam-utils v0.8.23\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling crc32fast v1.5.4\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling encoding_rs v0.8.44\n   Compiling postcard v1.1.3\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling crypto-common v0.1.7\n   Compiling block-buffer v0.10.4\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling litemap v0.8.3\n   Compiling writeable v0.6.4\n   Compiling unicode-width v0.2.3\n   Compiling utf_types v1.0.0\n   Compiling zeroize v1.9.1\n   Compiling crossbeam-epoch v0.9.21\n   Compiling rustix v1.1.6\n   Compiling utf8_iter v1.1.0\n   Compiling icu_locale_core v2.4.0\n   Compiling digest v0.10.7\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling cranelift-codegen v0.137.1\n   Compiling multiversion_no_op v1.0.0\n   Compiling icu_properties_data v2.4.0\n   Compiling scopeguard v1.2.0\n   Compiling arbitrary v1.5.0\n   Compiling simdutf8 v0.1.5\n   Compiling linux-raw-sys v0.12.1\n   Compiling cpp_demangle v0.5.1\n   Compiling aws-lc-rs v1.19.0\n   Compiling icu_normalizer_data v2.4.0\n   Compiling crossbeam-deque v0.8.8\n   Compiling cpufeatures v0.2.17\n   Compiling core_detect v1.0.0\n   Compiling sha2 v0.10.9\n   Compiling tracing v0.1.44\n   Compiling cranelift-control v0.137.1\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling either v1.19.0\n   Compiling rayon-core v1.13.0\n   Compiling termcolor v1.4.1\n   Compiling percent-encoding v2.3.2\n   Compiling arraydeque v0.5.1\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling wit-parser v0.261.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling untrusted v0.9.0\n   Compiling rustc-demangle v0.1.28\n   Compiling fixedbitset v0.4.2\n   Compiling getrandom v0.4.3\n   Compiling cpufeatures v0.3.1\n   Compiling rand_core v0.10.1\n   Compiling petgraph v0.6.5\n   Compiling wasmtime-environ v50.0.1\n   Compiling wasm-metadata v0.261.0\n   Compiling wat v1.261.0\n   Compiling icu_normalizer v2.4.0\n   Compiling icu_properties v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling wit-component v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling futures-executor v0.3.34\n   Compiling hybrid-array v0.4.15\n   Compiling leb128 v0.2.7\n   Compiling subtle v2.6.1\n   Compiling httparse v1.10.1\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling debugid v0.8.0\n   Compiling wast v35.0.2\n   Compiling futures v0.3.34\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling idna v1.1.0\n   Compiling cranelift-frontend v0.137.1\n   Compiling cranelift-native v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling strsim v0.11.1\n   Compiling ident_case v1.0.1\n   Compiling try-lock v0.2.5\n   Compiling atomic-waker v1.1.2\n   Compiling fastrand v2.5.0\n   Compiling tempfile v3.27.0\n   Compiling h2 v0.4.20\n   Compiling want v0.3.2\n   Compiling darling_core v0.20.11\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling witx v0.9.1\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling tinyvec v1.13.3\n   Compiling httpdate v1.0.3\n   Compiling const-oid v0.10.2\n   Compiling wiggle-macro v50.0.1\n   Compiling tower-service v0.3.3\n   Compiling digest v0.11.3\n   Compiling hyper v1.12.0\n   Compiling unicode-normalization v0.1.26\n   Compiling darling_macro v0.20.11\n   Compiling wiggle-generate v50.0.1\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling sync_wrapper v1.0.2\n   Compiling autocfg v1.5.1\n   Compiling base64 v0.23.1\n   Compiling winnow v1.0.5\n   Compiling tower-layer v0.3.3\n   Compiling ipnet v2.12.2\n   Compiling openssl-probe v0.2.2\n   Compiling hyper-util v0.1.21\n   Compiling rustls-native-certs v0.8.5\n   Compiling tower v0.5.3\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling num-traits v0.2.19\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling aho-corasick v1.1.5\n   Compiling serde_spanned v1.1.2\n   Compiling wiggle v50.0.1\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling ryu v1.0.23\n   Compiling syn v1.0.109\n   Compiling konst_macro_rules v0.2.19\n   Compiling regex-syntax v0.8.11\n   Compiling unicode-xid v0.2.6\n   Compiling borrow-or-share v0.2.4\n   Compiling fluent-uri v0.4.1\n   Compiling const_format_proc_macros v0.2.37\n   Compiling derive_builder_macro v0.20.2\n   Compiling regex-automata v0.4.18\n   Compiling konst v0.2.20\n   Compiling serde_urlencoded v0.7.1\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling wasmtime-wasi v50.0.1\n   Compiling pubgrub v0.4.0\n   Compiling tower-http v0.6.11\n   Compiling hyper-rustls v0.27.10\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling glob v0.3.4\n   Compiling iana-time-zone v0.1.65\n   Compiling foldhash v0.1.5\n   Compiling hashbrown v0.15.5\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling regex v1.13.1\n   Compiling const_format v0.2.37\n   Compiling derive_builder v0.20.2\n   Compiling getset v0.1.7\n   Compiling strum_macros v0.27.2\n   Compiling cty v0.2.2\n   Compiling strum v0.27.2\n   Compiling base64 v0.22.1\n   Compiling chrono v0.4.45\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling oci-spec v0.10.0\n   Compiling dprint-core-macros v0.1.0\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling dprint-core v0.71.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling hex v0.4.3\n   Compiling zlib-rs v0.6.8\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling oci-client v0.18.0\n   Compiling dprint-plugin-markdown v0.27.1\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12m 07s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_default_generic.wado`\n[00:00:00.0328] wado-compiler/tests/fixtures/zz_review_default_generic.wado:24:45: error: default value for parameter 'o' in method 'tpick' is not allowed; defaults belong to the trait declaration\n</stderr>\n<stdout>\n[582ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  wado-compiler/tests/fixtures/zz_review_default_generic.wado (compile failed): wado-compiler/tests/fixtures/zz_review_default_generic.wado:24:45: default value for parameter 'o' in method 'tpick' is not allowed; defaults belong to the trait declaration\n\ncompile: 0 ok, 1 failed  [cpu: 50ms]\ntest:    0 passed, 0 failed\nwall:    635ms\n\ncompile failures:\n    wado-compiler/tests/fixtures/zz_review_default_generic.wado\n        wado-compiler/tests/fixtures/zz_review_default_generic.wado:24:45: default value for parameter 'o' in method 'tpick' is not allowed; defaults belong to the trait declaration\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_default_generic.wado",
+          "content": "struct S {\n    n: i32,\n}\n\nimpl S {\n    fn pick<T>(&self, x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n\n    fn spick<T>(x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n\n    fn mpick<T>(&mut self, x: T, o: Option<T> = null) -> i32 {\n        return 1;\n    }\n}\n\ntrait Tr {\n    fn tpick<T>(&self, x: T, o: Option<T> = null) -> i32;\n}\n\nimpl Tr for S {\n    fn tpick<T>(&self, x: T, o: Option<T>) -> i32 {\n        return 1;\n    }\n}\n\nfn via<X: Tr>(x: &X) -> i32 {\n    return x.tpick(5);\n}\n\ntest \"defaults over a generic method's own slot\" {\n    let s = S { n: 1 };\n    assert s.pick(5) == 1;\n    assert S::spick(5) == 1;\n    let mut l: List<S> = [S { n: 1 }];\n    assert l[0].mpick(5) == 1;\n    assert via(&s) == 1;\n    assert s.tpick(\"a\") == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_default_generic.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_default_generic.wado`\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:6:23: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:6:29: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:10:17: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:10:23: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:14:28: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0524] wado-compiler/tests/fixtures/zz_review_default_generic.wado:14:34: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0683] wado-compiler/tests/fixtures/zz_review_default_generic.wado:30:12: error: missing effects required by 'tpick': its trait leaves them to the impl, so declare `with _`\n</stderr>\n<stdout>\n[594ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  wado-compiler/tests/fixtures/zz_review_default_generic.wado (compile failed): wado-compiler/tests/fixtures/zz_review_default_generic.wado:30:12: missing effects required by 'tpick': its trait leaves them to the impl, so declare `with _`\n\ncompile: 0 ok, 1 failed  [cpu: 71ms]\ntest:    0 passed, 0 failed\nwall:    669ms\n\ncompile failures:\n    wado-compiler/tests/fixtures/zz_review_default_generic.wado\n        wado-compiler/tests/fixtures/zz_review_default_generic.wado:30:12: missing effects required by 'tpick': its trait leaves them to the impl, so declare `with _`\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "program": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const p='wado-compiler/tests/fixtures/zz_review_default_generic.wado';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('trait Tr {','trait Tr with () {'))"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_default_generic.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_default_generic.wado`\n[00:00:00.0518] wado-compiler/tests/fixtures/zz_review_default_generic.wado:6:23: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0519] wado-compiler/tests/fixtures/zz_review_default_generic.wado:6:29: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0519] wado-compiler/tests/fixtures/zz_review_default_generic.wado:10:17: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0519] wado-compiler/tests/fixtures/zz_review_default_generic.wado:10:23: warning: parameter `o` is never used; name it `_o` if that is deliberate\n[00:00:00.0519] wado-compiler/tests/fixtures/zz_review_default_generic.wado:14:28: warning: parameter `x` is never used; name it `_x` if that is deliberate\n[00:00:00.0519] wado-compiler/tests/fixtures/zz_review_default_generic.wado:14:34: warning: parameter `o` is never used; name it `_o` if that is deliberate\n</stderr>\n<stdout>\n[582ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 335ms]\nload:    1 ok, 0 failed  [cpu: 3ms]\ntest:    1 passed, 0 failed  [cpu: 52ms]\nwall:    977ms\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "(fn_return_types|fn_param_types|struct_field_types|function_task_returns|fn_affine_params)\\s*\\.(insert|entry)",
+          "path": "wado-compiler/src/elaborator",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_self_static.wado",
+          "content": "struct Bx<T> {\n    items: List<T>,\n}\n\nimpl<T> Bx<T> {\n    fn mk(v: T) -> Self {\n        return Bx { items: [v] };\n    }\n\n    fn empty() -> Self {\n        return Bx { items: [] };\n    }\n\n    fn maybe(v: T) -> Option<Self> {\n        return Option::Some(Bx { items: [v] });\n    }\n}\n\ntest \"statics returning Self read the expected instance\" {\n    let a: Bx<i64> = Bx::mk(1);\n    assert a.items[0] == 1;\n    let b: Bx<String> = Bx::empty();\n    assert b.items.len() == 0;\n    let c: Option<Bx<i64>> = Bx::maybe(2);\n    assert c matches { Some(_) };\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_self_static.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_self_static.wado`\n</stderr>\n<stdout>\n[572ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 350ms]\nload:    1 ok, 0 failed  [cpu: 2ms]\ntest:    1 passed, 0 failed  [cpu: 7ms]\nwall:    935ms\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn next_element<T",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\\[\\.\\.(Option|List|Box|&)\\w*<?T",
+          "path": "wado-compiler/tests/fixtures",
+          "output_mode": "content",
+          "head_limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn \\w+<\\.\\.\\w+>\\(\\w+: \\[\\.\\.\\w+<",
+          "path": "wado-compiler",
+          "output_mode": "content",
+          "head_limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\\[\\.\\.[A-Za-z&]+<",
+          "path": "wado-compiler",
+          "output_mode": "content",
+          "head_limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/infer.rs",
+          "limit": 125,
+          "offset": 1
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_default_static.wado",
+          "content": "struct Bx<T> {\n    v: T,\n}\n\nimpl<T> Bx<T> {\n    fn with(v: T, _o: Option<T> = null) -> Bx<T> {\n        return Bx { v };\n    }\n\n    fn with2<U>(v: T, _u: U, _o: Option<U> = null, _p: Option<T> = null) -> Bx<T> {\n        return Bx { v };\n    }\n}\n\ntrait Mk with () {\n    fn make<U>(u: U, o: Option<U> = null) -> i32;\n}\n\nstruct Z {}\n\nimpl Mk for Z {\n    fn make<U>(_u: U, _o: Option<U>) -> i32 {\n        return 3;\n    }\n}\n\nfn via<X: Mk>() -> i32 {\n    return X::make(5);\n}\n\ntest \"static defaults over generic slots\" {\n    let a = Bx::with(1);\n    assert a.v == 1;\n    let b = Bx::<i64>::with(2);\n    assert b.v == 2;\n    let c = Bx::with2(1, \"s\");\n    assert c.v == 1;\n    assert via::<Z>() == 3;\n    assert Z::make(\"x\") == 3;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_default_static.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_default_static.wado`\n[00:00:00.0022] wado-compiler/tests/fixtures/zz_review_default_static.wado:6:8: error: parse error: expected identifier, found `with`\n</stderr>\n<stdout>\n[584ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  wado-compiler/tests/fixtures/zz_review_default_static.wado (compile failed): wado-compiler/tests/fixtures/zz_review_default_static.wado:6:8: parse error: expected identifier, found `with`\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    589ms\n\ncompile failures:\n    wado-compiler/tests/fixtures/zz_review_default_static.wado\n        wado-compiler/tests/fixtures/zz_review_default_static.wado:6:8: parse error: expected identifier, found `with`\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "program": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const p='wado-compiler/tests/fixtures/zz_review_default_static.wado';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/fn with\\(/g,'fn wv(').replace(/::with\\(/g,'::wv(').replace(/fn with2/g,'fn wv2').replace(/::with2/g,'::wv2'))"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_default_static.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_default_static.wado`\n</stderr>\n<stdout>\n[589ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 311ms]\nload:    1 ok, 0 failed  [cpu: 3ms]\ntest:    1 passed, 0 failed  [cpu: 7ms]\nwall:    914ms\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator.rs",
+          "offset": 2150,
+          "limit": 80
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/expr.rs",
+          "offset": 4770,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/infer_hole.rs",
+          "offset": 1214,
+          "limit": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_anon.wado",
+          "content": "fn takes(s: { a: List<i32>, b: i32 }) -> i32 {\n    return s.a.len() + s.b;\n}\n\ntest \"an anonymous struct field settled by its expected type\" {\n    let s: { a: List<i32>, b: i32 } = { a: [], b: 1 };\n    assert s.a.len() == 0;\n    assert takes({ a: [], b: 2 }) == 2;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_anon.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_anon.wado`\n[00:00:00.0019] wado-compiler/tests/fixtures/zz_review_anon.wado:1:13: error: parse error: expected identifier, found `{`\n</stderr>\n<stdout>\n[586ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  wado-compiler/tests/fixtures/zz_review_anon.wado (compile failed): wado-compiler/tests/fixtures/zz_review_anon.wado:1:13: parse error: expected identifier, found `{`\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    591ms\n\ncompile failures:\n    wado-compiler/tests/fixtures/zz_review_anon.wado\n        wado-compiler/tests/fixtures/zz_review_anon.wado:1:13: parse error: expected identifier, found `{`\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_anon.wado",
+          "content": "test \"an anonymous struct field settled after its literal\" {\n    let s = { a: [], b: 1 };\n    let l: List<i32> = s.a;\n    assert l.len() + s.b == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_anon.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_anon.wado`\n[00:00:00.0357] wado-compiler/tests/fixtures/zz_review_anon.wado:3:24: error: type mismatch: expected 'List<i32>', found '[]'\n</stderr>\n<stdout>\n[576ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  wado-compiler/tests/fixtures/zz_review_anon.wado (compile failed): wado-compiler/tests/fixtures/zz_review_anon.wado:3:24: type mismatch: expected 'List<i32>', found '[]'\n\ncompile: 0 ok, 1 failed  [cpu: 54ms]\ntest:    0 passed, 0 failed\nwall:    633ms\n\ncompile failures:\n    wado-compiler/tests/fixtures/zz_review_anon.wado\n        wado-compiler/tests/fixtures/zz_review_anon.wado:3:24: type mismatch: expected 'List<i32>', found '[]'\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/zz_review_anon.wado",
+          "content": "test \"an anonymous struct field holding null\" {\n    let s = { a: null, b: 1 };\n    let o: Option<i32> = s.a;\n    assert o matches { null };\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "wado-compiler/tests/fixtures/zz_review_anon.wado"
+          ],
+          "timeout": 900
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/zz_review_anon.wado`\n</stderr>\n<stdout>\n[591ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 315ms]\nload:    1 ok, 0 failed  [cpu: 2ms]\ntest:    1 passed, 0 failed  [cpu: 7ms]\nwall:    920ms\n</stdout>"
+      }
+    ],
+    "usage": {
+      "input_tokens": 60,
+      "output_tokens": 16866,
+      "cache_creation_input_tokens": 353317,
+      "cache_read_input_tokens": 4553797,
+      "long_prompts": {
+        "input_tokens": 60,
+        "output_tokens": 16866,
+        "cache_creation_input_tokens": 353317,
+        "cache_read_input_tokens": 4553797,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001342,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 2002,
+          "cache_creation_input_tokens": 140697,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 20.181637716,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 110,
+          "cache_creation_input_tokens": 2600,
+          "cache_read_input_tokens": 140697,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 21.360719035,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 483,
+          "cache_creation_input_tokens": 1778,
+          "cache_read_input_tokens": 143297,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 26.011250238,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 111,
+          "cache_creation_input_tokens": 1226,
+          "cache_read_input_tokens": 145075,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 27.172881162,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 240,
+          "cache_creation_input_tokens": 3472,
+          "cache_read_input_tokens": 146301,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 29.462687843,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 91,
+          "cache_creation_input_tokens": 1132,
+          "cache_read_input_tokens": 149773,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 30.488028539,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 210,
+          "cache_creation_input_tokens": 1583,
+          "cache_read_input_tokens": 150905,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 32.501284898,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 411,
+          "cache_creation_input_tokens": 4900,
+          "cache_read_input_tokens": 152488,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 36.749000129,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 190,
+          "cache_creation_input_tokens": 1544,
+          "cache_read_input_tokens": 157388,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 38.655203316,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1345,
+          "cache_creation_input_tokens": 2092,
+          "cache_read_input_tokens": 158932,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 50.429923273,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 155,
+          "cache_creation_input_tokens": 1494,
+          "cache_read_input_tokens": 161024,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 780.141093577,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 624,
+          "cache_creation_input_tokens": 168726,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 786.261231243,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 335,
+          "cache_creation_input_tokens": 1603,
+          "cache_read_input_tokens": 168726,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 790.728297736,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1425,
+          "cache_creation_input_tokens": 1070,
+          "cache_read_input_tokens": 170329,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 805.059037456,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 919,
+          "cache_creation_input_tokens": 1673,
+          "cache_read_input_tokens": 171399,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 813.942027442,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 546,
+          "cache_creation_input_tokens": 1241,
+          "cache_read_input_tokens": 173072,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 820.056536695,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1396,
+          "cache_creation_input_tokens": 685,
+          "cache_read_input_tokens": 174313,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 834.845900576,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 152,
+          "cache_creation_input_tokens": 1405,
+          "cache_read_input_tokens": 174998,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 836.530739768,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 139,
+          "cache_creation_input_tokens": 161,
+          "cache_read_input_tokens": 176403,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 838.176597272,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 325,
+          "cache_creation_input_tokens": 1063,
+          "cache_read_input_tokens": 176564,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 841.481670519,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1155,
+          "cache_creation_input_tokens": 2702,
+          "cache_read_input_tokens": 177627,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 853.155087133,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 325,
+          "cache_creation_input_tokens": 1662,
+          "cache_read_input_tokens": 180329,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 856.994415925,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1004,
+          "cache_creation_input_tokens": 645,
+          "cache_read_input_tokens": 181991,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 868.093309754,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 742,
+          "cache_creation_input_tokens": 2549,
+          "cache_read_input_tokens": 182636,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 875.733229041,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 341,
+          "cache_creation_input_tokens": 1972,
+          "cache_read_input_tokens": 185185,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 878.973316667,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 537,
+          "cache_creation_input_tokens": 886,
+          "cache_read_input_tokens": 187157,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 884.83617932,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 464,
+          "cache_creation_input_tokens": 1037,
+          "cache_read_input_tokens": 188043,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 889.7624178,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 414,
+          "cache_creation_input_tokens": 985,
+          "cache_read_input_tokens": 189080,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 894.536503862,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 675,
+          "cache_creation_input_tokens": 734,
+          "cache_read_input_tokens": 190065,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
