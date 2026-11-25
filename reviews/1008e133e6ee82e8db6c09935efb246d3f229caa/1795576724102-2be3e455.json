@@ -1,0 +1,714 @@
+{
+  "base": "77d5d9c37e42b6bd52386ff36d0856011016a7b3",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/lower/plan/value_copy/last_use.rs",
+        "summary": "An immutable binding that a closure captures is now pinned only while the local holding that closure can still be read, so a value the closure hands its captures to (such as an inner closure it returns) can still read the binding after it has stopped sharing safely, and a write to the source shows through it.",
+        "detail": "In the `Closure` arm, an immutable capture is now `pin(index, None, &kept)`, where `kept` is `Into([closure_local])`. Before this change the capture was marked escaped, mutated and consumed. The analyzer never walks the closure's body. It also does not treat the result of an indirect call through the closure as holding the closure's captures. So when `let g = outer();` runs and `outer` dies, the pin on `f` ends even though `g` (an inner closure that captured `f` through `outer`'s environment) still reads it. Reproduced at both -O0 and -O2 with:\n```\nfn nested_closure(c: &mut Class) -> bool {\n    let f = *c;\n    let outer = || { let inner = |x: i32| holds(&f, x); return inner; };\n    let g = outer();\n    c.ranges[0].hi = 100;\n    return g(5);\n}\n```\nCalled with `c = Class { ranges: [Range{lo:1,hi:3}], neg: false }`, it returns true where value semantics require false. `f` shares `c`'s storage instead of being copied, so the write after the copy shows up in `g(5)`. The old code kept this copy because it treated every capture as escaped.",
+        "line": 3625,
+        "repro": {
+          "patch": "diff --git a/probe_c.wado b/probe_c.wado\nnew file mode 100644\nindex 00000000000..656f2a2f1ad\n--- /dev/null\n+++ b/probe_c.wado\n@@ -0,0 +1,66 @@\n+struct Range { lo: i32, hi: i32 }\n+struct Class { ranges: List<Range>, neg: bool }\n+\n+fn holds(c: &Class, x: i32) -> bool {\n+    for let r of &c.ranges {\n+        if r.lo <= x && x <= r.hi { return !c.neg; }\n+    }\n+    return c.neg;\n+}\n+\n+#[inline(\"never\")]\n+fn ref_captured(c: &mut Class) -> bool {\n+    let f = *c;\n+    let r = &f;\n+    let admits = |x: i32| holds(r, x);\n+    c.ranges[0].hi = 100;\n+    return admits(5);\n+}\n+\n+#[inline(\"never\")]\n+fn make(c: Class) -> fn(i32) -> bool {\n+    return |x: i32| holds(&c, x);\n+}\n+\n+#[inline(\"never\")]\n+fn param_captured(c: &mut Class) -> bool {\n+    let a = make(*c);\n+    c.ranges[0].hi = 100;\n+    return a(5);\n+}\n+\n+#[inline(\"never\")]\n+fn local_param_captured() -> bool {\n+    let mut c = Class { ranges: [Range { lo: 1, hi: builtin::black_box(3) }], neg: false };\n+    let a = make(c);\n+    c.ranges[0].hi = 100;\n+    return a(5);\n+}\n+\n+#[inline(\"never\")]\n+fn nested_closure(c: &mut Class) -> bool {\n+    let f = *c;\n+    let outer = || { let inner = |x: i32| holds(&f, x); return inner; };\n+    let g = outer();\n+    c.ranges[0].hi = 100;\n+    return g(5);\n+}\n+\n+test \"ref captured\" {\n+    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n+    assert !ref_captured(&mut c);\n+}\n+\n+test \"param captured\" {\n+    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n+    assert !param_captured(&mut c);\n+}\n+\n+test \"local param captured\" {\n+    assert !local_param_captured();\n+}\n+\n+test \"nested closure\" {\n+    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n+    assert !nested_closure(&mut c);\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_c.wado"
+          ],
+          "expect": "Assertion failed in $test_3_nested_closure",
+          "verified": true,
+          "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_c.wado`\n</stderr>\n<stdout>\n[284ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe_c.wado :: nested closure (4ms)\n  error while executing at wasm backtrace:\n    0:   0x23e9 - probe_c.wado!core:rt/panic$cold0\n    1:   0x1d80 - probe_c.wado!core:rt/panic\n    2:   0x122f - probe_c.wado!probe_c.wado/$test_3_nested_closure$cold0\n    3:   0x10d6 - probe_c.wado!probe_c.wado/$cm_export__$test_3_nested_closure: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_nested_closure at probe_c.wado:65\n    condition: !nested_closure(&mut c)\n    nested_closure(&mut c): true\n    \n\ncompile: 1 ok, 0 failed  [cpu: 318ms]\nload:    1 ok, 0 failed  [cpu: 21ms]\ntest:    3 passed, 1 failed  [cpu: 16ms]\nwall:    630ms\n\ntest failures:\n    probe_c.wado :: nested closure\n</stdout>"
+        }
+      }
+    ],
+    "turns": 25,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "result_kept",
+          "path": "wado-compiler/src/lower/plan/value_copy/last_use.rs",
+          "output_mode": "content",
+          "-C": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "enum Kept|fn pin\\(|Kept::Frame =>|fn held_in",
+          "path": "wado-compiler/src/lower/plan/value_copy/last_use.rs",
+          "output_mode": "content",
+          "-A": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "opt-level|\"-O\"|O2",
+          "path": "wado-cli/src",
+          "head_limit": 15,
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub\\(super\\) fn effects|fn refresh|changed|stale",
+          "path": "wado-compiler/src/optimize/heap_effect.rs",
+          "output_mode": "content",
+          "head_limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+          "offset": 466,
+          "limit": 130
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "lending_clones",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "^pub fn|params\\.remove|params\\.retain|reshapes\\.insert",
+          "path": "wado-compiler/src/optimize/dae.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/optimize/dae.rs",
+          "offset": 33,
+          "limit": 140
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn run_test|Test\\s*\\{|opt_level",
+          "path": "wado-cli/src/main.rs",
+          "output_mode": "content",
+          "head_limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "short = 'O'|long = \"opt\"",
+          "path": "wado-cli/src",
+          "output_mode": "content",
+          "-B": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "OptLevel",
+          "path": "wado-cli/src/knobs.rs",
+          "output_mode": "content",
+          "-B": 4,
+          "head_limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_a.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Class { ranges: List<Range>, neg: bool }\nstruct Elem { name: String, ranges: List<Range> }\n\nfn holds(c: &Class, x: i32) -> bool {\n    for let r of &c.ranges {\n        if r.lo <= x && x <= r.hi { return !c.neg; }\n    }\n    return c.neg;\n}\n\nfn width(e: &Elem) -> i32 {\n    let mut w = 0;\n    for let r of &e.ranges { w += r.hi - r.lo; }\n    return w;\n}\n\n#[inline(\"never\")]\nfn closure_copied(c: &mut Class) -> bool {\n    let f = *c;\n    let admits = |x: i32| holds(&f, x);\n    let h = admits;\n    c.ranges[0].hi = 100;\n    return h(5);\n}\n\n#[inline(\"never\")]\nfn closure_in_if(c: &mut Class, b: bool) -> bool {\n    let f = *c;\n    let admits = if b { |x: i32| holds(&f, x) } else { |x: i32| false };\n    c.ranges[0].hi = 100;\n    return admits(5);\n}\n\n#[inline(\"never\")]\nfn closure_in_struct(c: &mut Class) -> bool {\n    let f = *c;\n    let t = (|x: i32| holds(&f, x), 1);\n    c.ranges[0].hi = 100;\n    return t.0(5);\n}\n\n#[inline(\"never\")]\nfn mut_captured_writer() -> i32 {\n    let mut src: List<Elem> = [Elem { name: \"a\", ranges: [Range { lo: 1, hi: builtin::black_box(3) }] }];\n    let mut rest: List<Elem> = [];\n    rest.push(src[0]);\n    let mut bump = || { src[0].ranges[0].hi = 100; };\n    bump();\n    return width(&rest[0]);\n}\n\ntest \"closure copied\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_copied(&mut c);\n}\n\ntest \"closure in if\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_in_if(&mut c, builtin::black_box(true));\n}\n\ntest \"closure in tuple\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_in_struct(&mut c);\n}\n\ntest \"mut captured writer\" {\n    assert mut_captured_writer() == 2;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_a.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling libc v0.2.191\n   Compiling serde v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling equivalent v1.0.3\n   Compiling cfg-if v1.0.5\n   Compiling anyhow v1.0.104\n   Compiling shlex v2.0.1\n   Compiling find-msvc-tools v0.1.15\n   Compiling memchr v2.8.3\n   Compiling syn v3.0.9\n   Compiling jobserver v0.1.35\n   Compiling cc v1.11.0\n   Compiling libm v0.2.16\n   Compiling hashbrown v0.17.1\n   Compiling indexmap v2.14.2\n   Compiling log v0.4.35\n   Compiling syn v2.0.119\n   Compiling bitflags v2.13.2\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling itoa v1.0.18\n   Compiling typenum v1.20.1\n   Compiling serde_json v1.0.154\n   Compiling semver v1.0.28\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling pin-project-lite v0.2.17\n   Compiling synstructure v0.14.0\n   Compiling thiserror v2.0.21\n   Compiling futures-core v0.3.34\n   Compiling allocator-api2 v0.2.21\n   Compiling fnv v1.0.7\n   Compiling heck v0.5.0\n   Compiling zerofrom-derive v0.1.8\n   Compiling futures-sink v0.3.34\n   Compiling target-lexicon v0.13.5\n   Compiling bytes v1.12.1\n   Compiling zerofrom v0.1.8\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling yoke-derive v0.8.4\n   Compiling cranelift-bitset v0.137.1\n   Compiling stable_deref_trait v1.2.1\n   Compiling leb128fmt v0.1.0\n   Compiling yoke v0.8.4\n   Compiling slab v0.4.12\n   Compiling cranelift-srcgen v0.137.1\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling bumpalo v3.20.3\n   Compiling zerovec-derive v0.11.7\n   Compiling generic-array v0.14.7\n   Compiling rustc-hash v2.1.3\n   Compiling thiserror v1.0.69\n   Compiling zerovec v0.11.9\n   Compiling cranelift-entity v0.137.1\n   Compiling displaydoc v0.2.7\n   Compiling futures-macro v0.3.34\n   Compiling pulley-macros v50.0.1\n   Compiling rustversion v1.0.23\n   Compiling zerocopy v0.8.63\n   Compiling futures-task v0.3.34\n   Compiling futures-io v0.3.34\n   Compiling futures-util v0.3.34\n   Compiling thiserror-impl v1.0.69\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling ahash v0.8.12\n   Compiling errno v0.3.14\n   Compiling cmake v0.1.58\n   Compiling pkg-config v0.3.34\n   Compiling hashbrown v0.16.1\n   Compiling fs_extra v1.3.0\n   Compiling cranelift-isle v0.137.1\n   Compiling wasm-encoder v0.261.0\n   Compiling dunce v1.0.5\n   Compiling aws-lc-sys v0.47.0\n   Compiling gimli v0.33.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling pulley-interpreter v50.0.1\n   Compiling cobs v0.3.0\n   Compiling tokio-macros v2.7.2\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.4\n   Compiling crc32fast v1.5.4\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling crossbeam-utils v0.8.23\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling postcard v1.1.3\n   Compiling encoding_rs v0.8.44\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling rustix v1.1.6\n   Compiling writeable v0.6.4\n   Compiling utf_types v1.0.0\n   Compiling crossbeam-epoch v0.9.21\n   Compiling litemap v0.8.3\n   Compiling zeroize v1.9.1\n   Compiling icu_locale_core v2.4.0\n   Compiling utf8_iter v1.1.0\n   Compiling digest v0.10.7\n   Compiling cranelift-codegen v0.137.1\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling tracing-core v0.1.36\n   Compiling ring v0.17.14\n   Compiling arbitrary v1.5.0\n   Compiling cpp_demangle v0.5.1\n   Compiling crossbeam-deque v0.8.8\n   Compiling icu_normalizer_data v2.4.0\n   Compiling core_detect v1.0.0\n   Compiling linux-raw-sys v0.12.1\n   Compiling multiversion_no_op v1.0.0\n   Compiling scopeguard v1.2.0\n   Compiling cpufeatures v0.2.17\n   Compiling icu_properties_data v2.4.0\n   Compiling simdutf8 v0.1.5\n   Compiling aws-lc-rs v1.19.0\n   Compiling sha2 v0.10.9\n   Compiling cranelift-control v0.137.1\n   Compiling tracing v0.1.44\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling unicode-width v0.2.3\n   Compiling termcolor v1.4.1\n   Compiling arraydeque v0.5.1\n   Compiling percent-encoding v2.3.2\n   Compiling rayon-core v1.13.0\n   Compiling id-arena v2.3.0\n   Compiling either v1.19.0\n   Compiling wit-parser v0.261.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling fixedbitset v0.4.2\n   Compiling untrusted v0.9.0\n   Compiling cpufeatures v0.3.1\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling rustc-demangle v0.1.28\n   Compiling rand_core v0.10.1\n   Compiling getrandom v0.4.3\n   Compiling wasmtime-environ v50.0.1\n   Compiling petgraph v0.6.5\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling wat v1.261.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling wasm-metadata v0.261.0\n   Compiling ittapi-sys v0.4.0\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling rustls v0.23.46\n   Compiling wit-component v0.261.0\n   Compiling rayon v1.12.0\n   Compiling wasm-compose v0.261.0\n   Compiling idna_adapter v1.2.2\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling futures-executor v0.3.34\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling hybrid-array v0.4.15\n   Compiling subtle v2.6.1\n   Compiling httparse v1.10.1\n   Compiling leb128 v0.2.7\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling wast v35.0.2\n   Compiling debugid v0.8.0\n   Compiling futures v0.3.34\n   Compiling idna v1.1.0\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling cranelift-native v0.137.1\n   Compiling cranelift-frontend v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling fastrand v2.5.0\n   Compiling ident_case v1.0.1\n   Compiling atomic-waker v1.1.2\n   Compiling try-lock v0.2.5\n   Compiling strsim v0.11.1\n   Compiling darling_core v0.20.11\n   Compiling want v0.3.2\n   Compiling h2 v0.4.20\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling witx v0.9.1\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling addr2line v0.26.1\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling wiggle-macro v50.0.1\n   Compiling const-oid v0.10.2\n   Compiling httpdate v1.0.3\n   Compiling tinyvec v1.13.3\n   Compiling tower-service v0.3.3\n   Compiling unicode-normalization v0.1.26\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling sync_wrapper v1.0.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling ipnet v2.12.2\n   Compiling openssl-probe v0.2.2\n   Compiling base64 v0.23.1\n   Compiling tower-layer v0.3.3\n   Compiling winnow v1.0.5\n   Compiling autocfg v1.5.1\n   Compiling num-traits v0.2.19\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling tower v0.5.3\n   Compiling hyper-util v0.1.21\n   Compiling rustls-native-certs v0.8.5\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling serde_spanned v1.1.2\n   Compiling aho-corasick v1.1.5\n   Compiling unicode-xid v0.2.6\n   Compiling regex-syntax v0.8.11\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling wiggle v50.0.1\n   Compiling ryu v1.0.23\n   Compiling borrow-or-share v0.2.4\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling konst_macro_rules v0.2.19\n   Compiling konst v0.2.20\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling fluent-uri v0.4.1\n   Compiling serde_urlencoded v0.7.1\n   Compiling wasmtime-wasi v50.0.1\n   Compiling regex-automata v0.4.18\n   Compiling const_format_proc_macros v0.2.37\n   Compiling pubgrub v0.4.0\n   Compiling derive_builder_macro v0.20.2\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling hyper-rustls v0.27.10\n   Compiling tower-http v0.6.11\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling glob v0.3.4\n   Compiling iana-time-zone v0.1.65\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling derive_builder v0.20.2\n   Compiling const_format v0.2.37\n   Compiling regex v1.13.1\n   Compiling strum_macros v0.27.2\n   Compiling getset v0.1.7\n   Compiling cty v0.2.2\n   Compiling base64 v0.22.1\n   Compiling strum v0.27.2\n   Compiling oci-spec v0.10.0\n   Compiling chrono v0.4.45\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling zlib-rs v0.6.8\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling hex v0.4.3\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling oci-client v0.18.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `release` profile [optimized] target(s) in 10m 14s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_a.wado`\n[00:00:00.0018] probe_a.wado:38:35: error: parse error: expected `)`, found `,`\n</stderr>\n<stdout>\n[279ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe_a.wado (compile failed): probe_a.wado:38:35: parse error: expected `)`, found `,`\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    284ms\n\ncompile failures:\n    probe_a.wado\n        probe_a.wado:38:35: parse error: expected `)`, found `,`\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_a.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Class { ranges: List<Range>, neg: bool }\nstruct Elem { name: String, ranges: List<Range> }\nstruct Holder { f: fn(i32) -> bool, n: i32 }\n\nfn holds(c: &Class, x: i32) -> bool {\n    for let r of &c.ranges {\n        if r.lo <= x && x <= r.hi { return !c.neg; }\n    }\n    return c.neg;\n}\n\nfn width(e: &Elem) -> i32 {\n    let mut w = 0;\n    for let r of &e.ranges { w += r.hi - r.lo; }\n    return w;\n}\n\n#[inline(\"never\")]\nfn closure_copied(c: &mut Class) -> bool {\n    let f = *c;\n    let admits = |x: i32| holds(&f, x);\n    let h = admits;\n    c.ranges[0].hi = 100;\n    return h(5);\n}\n\n#[inline(\"never\")]\nfn closure_in_if(c: &mut Class, b: bool) -> bool {\n    let f = *c;\n    let admits = if b { |x: i32| holds(&f, x) } else { |x: i32| false };\n    c.ranges[0].hi = 100;\n    return admits(5);\n}\n\n#[inline(\"never\")]\nfn closure_in_struct(c: &mut Class) -> bool {\n    let f = *c;\n    let t = Holder { f: |x: i32| holds(&f, x), n: 1 };\n    c.ranges[0].hi = 100;\n    let g = t.f;\n    return g(5);\n}\n\n#[inline(\"never\")]\nfn mut_captured_writer() -> i32 {\n    let mut src: List<Elem> = [Elem { name: \"a\", ranges: [Range { lo: 1, hi: builtin::black_box(3) }] }];\n    let mut rest: List<Elem> = [];\n    rest.push(src[0]);\n    let mut bump = || { src[0].ranges[0].hi = 100; };\n    bump();\n    return width(&rest[0]);\n}\n\ntest \"closure copied\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_copied(&mut c);\n}\n\ntest \"closure in if\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_in_if(&mut c, builtin::black_box(true));\n}\n\ntest \"closure in struct\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !closure_in_struct(&mut c);\n}\n\ntest \"mut captured writer\" {\n    assert mut_captured_writer() == 2;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_a.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_a.wado`\n[00:00:00.0421] probe_a.wado:31:57: warning: parameter `x` is never used; name it `_x` if that is deliberate\n</stderr>\n<stdout>\n[287ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 347ms]\nload:    1 ok, 0 failed  [cpu: 23ms]\ntest:    4 passed, 0 failed  [cpu: 14ms]\nwall:    666ms\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_b.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Elem { name: String, ranges: List<Range> }\nstruct Box2 { items: List<Elem> }\n\nfn width(e: &Elem) -> i32 {\n    let mut w = 0;\n    for let r of &e.ranges { w += r.hi - r.lo; }\n    return w;\n}\n\n#[inline(\"never\")]\nfn suffix(src: &List<Elem>, from: i32) -> List<Elem> {\n    let mut out: List<Elem> = [];\n    for let mut j = from; j < src.len(); j += 1 {\n        out.push(src[j]);\n    }\n    return out;\n}\n\n#[inline(\"never\")]\nfn consume(l: List<Elem>) -> i32 {\n    let mut m = l;\n    m[0].ranges[0].hi = 100;\n    return width(&m[0]);\n}\n\n#[inline(\"never\")]\nfn handed_by_value(src: &List<Elem>) -> i32 {\n    let rest = suffix(src, 0);\n    return consume(rest);\n}\n\n#[inline(\"never\")]\nfn moved_then_written(src: &List<Elem>) -> i32 {\n    let rest = suffix(src, 0);\n    let mut b = Box2 { items: rest };\n    b.items[0].ranges[0].hi = 50;\n    return width(&b.items[0]);\n}\n\n#[inline(\"never\")]\nfn elem_moved_out(src: &List<Elem>) -> i32 {\n    let mut rest = suffix(src, 0);\n    let mut e = rest.pop().unwrap();\n    e.ranges[0].hi = 70;\n    return width(&e);\n}\n\n#[inline(\"never\")]\nfn swapped_in(src: &List<Elem>, dst: &mut List<Elem>) -> i32 {\n    let mut rest = suffix(src, 0);\n    let mut e = Elem { name: \"z\", ranges: [] };\n    let t = rest[0];\n    rest[0] = e;\n    let mut u = t;\n    u.ranges[0].hi = 90;\n    return width(&u);\n}\n\nfn elems() -> List<Elem> {\n    return [Elem { name: \"a\", ranges: [Range { lo: 1, hi: builtin::black_box(3) }] }];\n}\n\ntest \"handed by value\" {\n    let src = elems();\n    assert handed_by_value(&src) == 99;\n    assert width(&src[0]) == 2;\n}\n\ntest \"moved then written\" {\n    let src = elems();\n    assert moved_then_written(&src) == 49;\n    assert width(&src[0]) == 2;\n}\n\ntest \"elem moved out\" {\n    let src = elems();\n    assert elem_moved_out(&src) == 69;\n    assert width(&src[0]) == 2;\n}\n\ntest \"swapped\" {\n    let src = elems();\n    let mut d: List<Elem> = [];\n    assert swapped_in(&src, &mut d) == 89;\n    assert width(&src[0]) == 2;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_b.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_b.wado`\n[00:00:00.0392] probe_b.wado:50:33: warning: parameter `dst` is never used; name it `_dst` if that is deliberate\n</stderr>\n<stdout>\n[268ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 438ms]\nload:    1 ok, 0 failed  [cpu: 35ms]\ntest:    4 passed, 0 failed  [cpu: 15ms]\nwall:    749ms\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn shared_locals",
+          "path": "wado-compiler/src/lower/plan/value_copy",
+          "output_mode": "content",
+          "-B": 5,
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/lower/plan/value_copy.rs",
+          "offset": 230,
+          "limit": 130
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "returns_receiver_alias",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/lower/translate/pattern.rs",
+          "offset": 1670,
+          "limit": 70
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/lower/plan/value_copy/last_use.rs",
+          "offset": 1015,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/lower/plan/value_copy/last_use.rs",
+          "offset": 2405,
+          "limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "CopiesArgs",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-B": 3,
+          "head_limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "copies_args",
+          "glob": "**/*.wado",
+          "output_mode": "content",
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/lib/core/builtin.wado",
+          "offset": 55,
+          "limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/lib/core/builtin.wado",
+          "offset": 225,
+          "limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_c.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Class { ranges: List<Range>, neg: bool }\nstruct Held<'a> { r: &Class }\n\nfn holds(c: &Class, x: i32) -> bool {\n    for let r of &c.ranges {\n        if r.lo <= x && x <= r.hi { return !c.neg; }\n    }\n    return c.neg;\n}\n\n#[inline(\"never\")]\nfn ref_captured(c: &mut Class) -> bool {\n    let f = *c;\n    let r = &f;\n    let admits = |x: i32| holds(r, x);\n    c.ranges[0].hi = 100;\n    return admits(5);\n}\n\n#[inline(\"never\")]\nfn make(c: Class) -> fn(i32) -> bool {\n    return |x: i32| holds(&c, x);\n}\n\n#[inline(\"never\")]\nfn param_captured(c: &mut Class) -> bool {\n    let a = make(*c);\n    c.ranges[0].hi = 100;\n    return a(5);\n}\n\n#[inline(\"never\")]\nfn local_param_captured() -> bool {\n    let mut c = Class { ranges: [Range { lo: 1, hi: builtin::black_box(3) }], neg: false };\n    let a = make(c);\n    c.ranges[0].hi = 100;\n    return a(5);\n}\n\n#[inline(\"never\")]\nfn nested_closure(c: &mut Class) -> bool {\n    let f = *c;\n    let outer = || { let inner = |x: i32| holds(&f, x); return inner; };\n    let g = outer();\n    c.ranges[0].hi = 100;\n    return g(5);\n}\n\ntest \"ref captured\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !ref_captured(&mut c);\n}\n\ntest \"param captured\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !param_captured(&mut c);\n}\n\ntest \"local param captured\" {\n    assert !local_param_captured();\n}\n\ntest \"nested closure\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !nested_closure(&mut c);\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_c.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_c.wado`\n[00:00:00.0017] probe_c.wado:3:13: error: lexer error: unterminated character literal\n</stderr>\n<stdout>\n[278ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe_c.wado (compile failed): probe_c.wado:3:13: lexer error: unterminated character literal\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    283ms\n\ncompile failures:\n    probe_c.wado\n        probe_c.wado:3:13: lexer error: unterminated character literal\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_c.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Class { ranges: List<Range>, neg: bool }\n\nfn holds(c: &Class, x: i32) -> bool {\n    for let r of &c.ranges {\n        if r.lo <= x && x <= r.hi { return !c.neg; }\n    }\n    return c.neg;\n}\n\n#[inline(\"never\")]\nfn ref_captured(c: &mut Class) -> bool {\n    let f = *c;\n    let r = &f;\n    let admits = |x: i32| holds(r, x);\n    c.ranges[0].hi = 100;\n    return admits(5);\n}\n\n#[inline(\"never\")]\nfn make(c: Class) -> fn(i32) -> bool {\n    return |x: i32| holds(&c, x);\n}\n\n#[inline(\"never\")]\nfn param_captured(c: &mut Class) -> bool {\n    let a = make(*c);\n    c.ranges[0].hi = 100;\n    return a(5);\n}\n\n#[inline(\"never\")]\nfn local_param_captured() -> bool {\n    let mut c = Class { ranges: [Range { lo: 1, hi: builtin::black_box(3) }], neg: false };\n    let a = make(c);\n    c.ranges[0].hi = 100;\n    return a(5);\n}\n\n#[inline(\"never\")]\nfn nested_closure(c: &mut Class) -> bool {\n    let f = *c;\n    let outer = || { let inner = |x: i32| holds(&f, x); return inner; };\n    let g = outer();\n    c.ranges[0].hi = 100;\n    return g(5);\n}\n\ntest \"ref captured\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !ref_captured(&mut c);\n}\n\ntest \"param captured\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !param_captured(&mut c);\n}\n\ntest \"local param captured\" {\n    assert !local_param_captured();\n}\n\ntest \"nested closure\" {\n    let mut c = Class { ranges: [Range { lo: 1, hi: 3 }], neg: false };\n    assert !nested_closure(&mut c);\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_c.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_c.wado`\n</stderr>\n<stdout>\n[274ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe_c.wado :: nested closure (4ms)\n  error while executing at wasm backtrace:\n    0:   0x23e9 - probe_c.wado!core:rt/panic$cold0\n    1:   0x1d80 - probe_c.wado!core:rt/panic\n    2:   0x122f - probe_c.wado!probe_c.wado/$test_3_nested_closure$cold0\n    3:   0x10d6 - probe_c.wado!probe_c.wado/$cm_export__$test_3_nested_closure: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_nested_closure at probe_c.wado:65\n    condition: !nested_closure(&mut c)\n    nested_closure(&mut c): true\n    \n\ncompile: 1 ok, 0 failed  [cpu: 314ms]\nload:    1 ok, 0 failed  [cpu: 21ms]\ntest:    3 passed, 1 failed  [cpu: 14ms]\nwall:    617ms\n\ntest failures:\n    probe_c.wado :: nested closure\n</stdout>"
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O0",
+            "probe_c.wado"
+          ],
+          "timeout": 600
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O0 probe_c.wado`\n</stderr>\n<stdout>\n[279ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  probe_c.wado :: nested closure (4ms)\n  error while executing at wasm backtrace:\n    0:   0x23a9 - probe_c.wado!core:rt/panic\n    1:   0x14f7 - probe_c.wado!probe_c.wado/$test_3_nested_closure\n    2:   0x158e - probe_c.wado!probe_c.wado/$cm_export__$test_3_nested_closure: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_nested_closure at probe_c.wado:65\n    condition: !nested_closure(&mut c)\n    nested_closure(&mut c): true\n    \n\ncompile: 1 ok, 0 failed  [cpu: 134ms]\nload:    1 ok, 0 failed  [cpu: 21ms]\ntest:    3 passed, 1 failed  [cpu: 12ms]\nwall:    442ms\n\ntest failures:\n    probe_c.wado :: nested closure\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_d.wado",
+          "content": "struct Range { lo: i32, hi: i32 }\nstruct Elem { name: String, ranges: List<Range> }\n\nfn width(e: &Elem) -> i32 {\n    let mut w = 0;\n    for let r of &e.ranges { w += r.hi - r.lo; }\n    return w;\n}\n\n#[inline(\"never\")]\nfn suffix(src: &List<Elem>, from: i32) -> List<Elem> {\n    let mut out: List<Elem> = [];\n    for let mut j = from; j < src.len(); j += 1 {\n        out.push(src[j]);\n    }\n    return out;\n}\n\nfn elems() -> List<Elem> {\n    return [Elem { name: \"a\", ranges: [Range { lo: 1, hi: builtin::black_box(3) }] }];\n}\n\n#[inline(\"never\")]\nfn closure_writer() -> i32 {\n    let mut src = elems();\n    let rest = suffix(&src, 0);\n    let mut bump = || { src[0].ranges[0].hi = 100; };\n    bump();\n    return width(&rest[0]);\n}\n\n#[inline(\"never\")]\nfn closure_writer_elided() -> i32 {\n    let mut src = elems();\n    let mut rest: List<Elem> = [];\n    rest.push(src[0]);\n    let mut bump = || { src[0].ranges[0].hi = 100; };\n    bump();\n    return width(&rest[0]);\n}\n\n#[inline(\"never\")]\nfn via_fn_param(src: &mut List<Elem>, f: fn(&mut List<Elem>)) -> i32 {\n    let rest = suffix(src, 0);\n    f(src);\n    return width(&rest[0]);\n}\n\nfn bumper(l: &mut List<Elem>) { l[0].ranges[0].hi = 100; }\n\ntest \"closure writer\" {\n    assert closure_writer() == 2;\n}\n\ntest \"closure writer elided\" {\n    assert closure_writer_elided() == 2;\n}\n\ntest \"via fn param\" {\n    let mut src = elems();\n    assert via_fn_param(&mut src, bumper) == 2;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "-O2",
+            "probe_d.wado"
+          ],
+          "timeout": 600
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test -O2 probe_d.wado`\n</stderr>\n<stdout>\n[286ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 346ms]\nload:    1 ok, 0 failed  [cpu: 24ms]\ntest:    3 passed, 0 failed  [cpu: 13ms]\nwall:    665ms\n</stdout>"
+      }
+    ],
+    "usage": {
+      "input_tokens": 52,
+      "output_tokens": 22653,
+      "cache_creation_input_tokens": 236181,
+      "cache_read_input_tokens": 2493365,
+      "long_prompts": {
+        "input_tokens": 32,
+        "output_tokens": 13797,
+        "cache_creation_input_tokens": 136232,
+        "cache_read_input_tokens": 1763039,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001614,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 2329,
+          "cache_creation_input_tokens": 82154,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 26.72486854,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 606,
+          "cache_creation_input_tokens": 3786,
+          "cache_read_input_tokens": 82154,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 36.13653909,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 698,
+          "cache_creation_input_tokens": 3439,
+          "cache_read_input_tokens": 85940,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 46.138470957,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2198,
+          "cache_creation_input_tokens": 1217,
+          "cache_read_input_tokens": 89379,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 68.978529758,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 112,
+          "cache_creation_input_tokens": 2321,
+          "cache_read_input_tokens": 90596,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 70.689472891,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1677,
+          "cache_creation_input_tokens": 2178,
+          "cache_read_input_tokens": 92917,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 89.533005409,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 136,
+          "cache_creation_input_tokens": 1924,
+          "cache_read_input_tokens": 95095,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 91.531034707,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 109,
+          "cache_creation_input_tokens": 207,
+          "cache_read_input_tokens": 97019,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 93.160326038,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 991,
+          "cache_creation_input_tokens": 2723,
+          "cache_read_input_tokens": 97226,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 110.009688457,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 134,
+          "cache_creation_input_tokens": 1000,
+          "cache_read_input_tokens": 99949,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 112.033301542,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 157,
+          "cache_creation_input_tokens": 143,
+          "cache_read_input_tokens": 100949,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 113.926616716,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1077,
+          "cache_creation_input_tokens": 868,
+          "cache_read_input_tokens": 101092,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 737.239088403,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1118,
+          "cache_creation_input_tokens": 108850,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 748.739250125,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1853,
+          "cache_creation_input_tokens": 1445,
+          "cache_read_input_tokens": 108850,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 766.202226412,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 927,
+          "cache_creation_input_tokens": 2182,
+          "cache_read_input_tokens": 110295,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 775.977490371,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 457,
+          "cache_creation_input_tokens": 4288,
+          "cache_read_input_tokens": 112477,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 781.072909817,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 343,
+          "cache_creation_input_tokens": 1229,
+          "cache_read_input_tokens": 116765,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 784.76063921,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1714,
+          "cache_creation_input_tokens": 3675,
+          "cache_read_input_tokens": 117994,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 803.070598999,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 125,
+          "cache_creation_input_tokens": 3474,
+          "cache_read_input_tokens": 121669,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 805.20514704,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 358,
+          "cache_creation_input_tokens": 750,
+          "cache_read_input_tokens": 125143,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 809.07978345,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2068,
+          "cache_creation_input_tokens": 1798,
+          "cache_read_input_tokens": 125893,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 828.4967574,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 929,
+          "cache_creation_input_tokens": 2430,
+          "cache_read_input_tokens": 127691,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 836.129911548,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 444,
+          "cache_creation_input_tokens": 1496,
+          "cache_read_input_tokens": 130121,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 842.113900207,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1409,
+          "cache_creation_input_tokens": 917,
+          "cache_read_input_tokens": 131617,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 855.625512517,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 684,
+          "cache_creation_input_tokens": 1687,
+          "cache_read_input_tokens": 132534,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 14131,
+    "output_tokens": 485,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
