@@ -1,0 +1,211 @@
+{
+  "base": "ea26e2cfeab36fb9ea7117a04a9bacbf4d0e3469",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "mise.toml",
+        "summary": "`benchmark-stdlib-arms` builds its base arm through `benchmark-baseline`, which deletes every other cached baseline. So building the fork's compiler deletes the cached origin/main baseline, and the reverse is true too.",
+        "detail": "Before it publishes a new build, `benchmark-baseline` runs `find \"$cache\" -mindepth 1 -maxdepth 1 -not -name \"$want\" -exec rm -rf {} +`. This rests on the comment's assumption that \"One baseline is enough; the rest are compilers no A/B asks for again\". That held while `want` could only be origin/main. Now `benchmark-stdlib-arms` calls it with `WADO_BASELINE_REV=<merge-base>`, and on any branch that is behind main the fork differs from origin/main. The first stdlib-arms run therefore deletes `$cache/<origin/main>/`. That has two effects: (1) the next `mise run benchmark-baseline` repeats the ~5 minute worktree build, and switching between a stdlib A/B and a compiler A/B rebuilds on every switch; (2) an A/B that is running at that moment with `WADO_BIN=\"$(mise run benchmark-baseline)\"`, the form documented in benchmark/mise.toml, has its compiler binary deleted part-way through. The fix is to keep a few baselines, or to evict only when `WADO_BASELINE_REV` is unset. Not reproduced: `git fetch origin main` fails in this sandbox (FETCH_HEAD permission denied), so neither task can run here. The deletion follows directly from the unconditional `find … -not -name \"$want\"` whenever `want` is not origin/main.",
+        "line": 0,
+        "repro": null
+      }
+    ],
+    "turns": 8,
+    "calls": [
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "mise.toml",
+          "offset": 940,
+          "limit": 80
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Glob",
+        "input": {
+          "pattern": "benchmark/**/*.pgo"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "stdlib-arms|WADO_BASELINE_REV|benchmark-baseline",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": ".claude/skills/wado-performance/SKILL.md",
+          "offset": 405,
+          "limit": 190
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "include_str!\\(|include_bytes!\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "head_limit": 5
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "dist",
+          "glob": "**/Cargo.toml",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "program": "node",
+          "args": [
+            "-e",
+            "const c=require('child_process');for(const a of [['remote','-v'],['fetch','-q','origin','main'],['rev-parse','origin/main','HEAD'],['merge-base','origin/main','HEAD']]){try{console.log(a.join(' '),'=>',c.execFileSync('git',a,{encoding:'utf8'}))}catch(e){console.log(a.join(' '),'ERR',String(e.stderr||e))}}"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\nerror: cannot open '/home/runner/work/wado/wado/.git/worktrees/eddy-tree/FETCH_HEAD': Permission denied\n</stderr>\n<stdout>\nremote -v => origin\thttps://github.com/wado-lang/wado (fetch)\norigin\thttps://github.com/wado-lang/wado (push)\n\nfetch -q origin main ERR error: cannot open '/home/runner/work/wado/wado/.git/worktrees/eddy-tree/FETCH_HEAD': Permission denied\n\nrev-parse origin/main HEAD => bca5824b5c60e0adbfa36c76211667da609534de\ndf282c056327606aad283148b3fb002b016e7a27\n\nmerge-base origin/main HEAD => ea26e2cfeab36fb9ea7117a04a9bacbf4d0e3469\n\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "benchmark/sieve/pgo/zz_probe.pgo",
+          "content": "x\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "program": "node",
+          "args": [
+            "-e",
+            "const c=require('child_process');console.log(JSON.stringify(c.execFileSync('git',['status','--porcelain','--','wado-compiler/lib','benchmark/*.pgo'],{encoding:'utf8'})))"
+          ]
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\n\"?? benchmark/sieve/pgo/zz_probe.pgo\\n\"\n</stdout>"
+      }
+    ],
+    "usage": {
+      "input_tokens": 18,
+      "output_tokens": 4500,
+      "cache_creation_input_tokens": 17256,
+      "cache_read_input_tokens": 83939,
+      "long_prompts": null
+    },
+    "requests": [
+      {
+        "started": 0.000001252,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 122,
+          "cache_creation_input_tokens": 5356,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 2.219480337,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1002,
+          "cache_creation_input_tokens": 2021,
+          "cache_read_input_tokens": 5356,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 12.909176282,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 262,
+          "cache_creation_input_tokens": 2011,
+          "cache_read_input_tokens": 7377,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 15.720348905,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1146,
+          "cache_creation_input_tokens": 4634,
+          "cache_read_input_tokens": 9388,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 26.822839484,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 138,
+          "cache_creation_input_tokens": 1385,
+          "cache_read_input_tokens": 14022,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 28.875074444,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 709,
+          "cache_creation_input_tokens": 281,
+          "cache_read_input_tokens": 15407,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 36.585185311,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 418,
+          "cache_creation_input_tokens": 1013,
+          "cache_read_input_tokens": 15688,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 40.503076512,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 703,
+          "cache_creation_input_tokens": 555,
+          "cache_read_input_tokens": 16701,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 3403,
+    "output_tokens": 22,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
