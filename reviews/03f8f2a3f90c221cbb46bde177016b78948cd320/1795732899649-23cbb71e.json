@@ -1,0 +1,632 @@
+{
+  "base": "2149ff5b913473ef7ed61b1a5fc28c7859ef9003",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "package-web/src/surface_dom.wado",
+        "summary": "SurfaceDom's `Event::new` throws away the new `EventInit`, so an event created with `bubbles: true` never reaches its ancestors' bubbling listeners.",
+        "detail": "This change binds `EventInit` and gives `Event::new` an `event_init_dict: Option<EventInit>` parameter, but the SurfaceDom implementation ignores it. It still builds `SurfaceEvent { type, target: null, path: [] }`, and `dispatch_event` only calls capturing ancestors and the target. The comment above the impl still says `bubbles` cannot be set because the slice leaves `EventInit` out, which this change makes false. So the same program gives different results on SurfaceDom and in a browser: the probe expects `bubbled == 1` under jsdom. Reproduced with a test in package-web/tests: a `<div>` inside `<body>` dispatches `Event::new(\"probe\", Some(EventInit { bubbles: Some(true) }))`, and the body listener without capture runs 0 times instead of 1 (assertion `bubbled == 1` failed, `bubbled: 0`).",
+        "line": 656,
+        "repro": {
+          "patch": "diff --git a/package-web/tests/repro_bubbles_test.wado b/package-web/tests/repro_bubbles_test.wado\nnew file mode 100644\nindex 00000000000..9ef2b4e1878\n--- /dev/null\n+++ b/package-web/tests/repro_bubbles_test.wado\n@@ -0,0 +1,45 @@\n+use {\n+    AddEventListenerOptions,\n+    AddEventListenerOptionsOrBool,\n+    Document,\n+    Dom,\n+    Element,\n+    Event,\n+    EventInit,\n+    EventTarget,\n+    Node,\n+} from \"../src/dom.wado\";\n+use { SurfaceDom } from \"../src/surface_dom.wado\";\n+\n+test \"an event made with bubbles reaches the parent\" {\n+    let mut dom = SurfaceDom::new();\n+    let mut bubbled = 0;\n+    with &mut dom do {\n+        let doc = Dom::document();\n+        let body = doc.body().unwrap();\n+        let div = doc.create_element(\"div\");\n+        body.append_child(div);\n+        body.add_event_listener(\"probe\", |_: Event| bubbled += 1);\n+        div.dispatch_event(Event::new(\"probe\", Option::Some(EventInit { bubbles: Option::Some(true) })));\n+    };\n+    assert bubbled == 1;\n+}\n+\n+test \"a listener added with once hears one event\" {\n+    let mut dom = SurfaceDom::new();\n+    let mut heard = 0;\n+    with &mut dom do {\n+        let doc = Dom::document();\n+        let body = doc.body().unwrap();\n+        body.add_event_listener(\n+            \"probe\",\n+            |_: Event| heard += 1,\n+            Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {\n+                once: Option::Some(true),\n+            })),\n+        );\n+        body.dispatch_event(Event::new(\"probe\"));\n+        body.dispatch_event(Event::new(\"probe\"));\n+    };\n+    assert heard == 1;\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-web/tests/repro_bubbles_test.wado"
+          ],
+          "expect": "condition: bubbled == 1",
+          "verified": true,
+          "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.14s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test package-web/tests/repro_bubbles_test.wado`\n[00:00:00.1938] ../src/surface_dom.wado:629:44: warning: `options` shadows a binding of the same name; rename it, or mark the binder `#[allow(shadowed_name)]` if that is deliberate\n[00:00:00.1938] package-web/tests/repro_bubbles_test.wado:4:5: warning: import `Document` is never used\n[00:00:00.1938] package-web/tests/repro_bubbles_test.wado:6:5: warning: import `Element` is never used\n[00:00:00.1938] package-web/tests/repro_bubbles_test.wado:9:5: warning: import `EventTarget` is never used\n[00:00:00.1939] package-web/tests/repro_bubbles_test.wado:10:5: warning: import `Node` is never used\n</stderr>\n<stdout>\n[333ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent (6ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x37dd - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent$cold0\n    3:   0x2e6f - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent\n    4:   0x3630 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_0_an_event_made_with_bubbles_reaches_the_parent: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_an_event_made_with_bubbles_reaches_the_parent at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:25\n    condition: bubbled == 1\n    bubbled: 0\n    \nnot ok  package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event (7ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x3832 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event$cold0\n    3:   0x2fc8 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event\n    4:   0x3642 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_1_a_listener_added_with_once_hears_one_event: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_a_listener_added_with_once_hears_one_event at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:44\n    condition: heard == 1\n    heard: 2\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.56s]\nload:    1 ok, 0 failed  [cpu: 96ms]\ntest:    0 passed, 2 failed  [cpu: 13ms]\nwall:    2.00s\n\ntest failures:\n    package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event\n    package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent\n</stdout>"
+        }
+      },
+      {
+        "file": "package-web/src/surface_dom.wado",
+        "summary": "SurfaceDom's `add_event_listener` reads only `capture` from the new `AddEventListenerOptions`, so a listener added with `once: true` keeps firing on every event.",
+        "detail": "`add_event_listener` now takes `Option<AddEventListenerOptionsOrBool>`, and its options struct has `once`. The SurfaceDom implementation reads only `options.capture` and stores a `Listener` with no `once` flag, so the listener is never removed after its first call. A program that relies on `once`, as the probe does (it expects `once == 1` in the browser), behaves differently on SurfaceDom with no error. Reproduced: a listener added with `AsAddEventListenerOptions(AddEventListenerOptions { once: Some(true) })` and two dispatches leaves `heard == 2` instead of 1.",
+        "line": 632,
+        "repro": {
+          "patch": "diff --git a/package-web/tests/repro_bubbles_test.wado b/package-web/tests/repro_bubbles_test.wado\nnew file mode 100644\nindex 00000000000..9ef2b4e1878\n--- /dev/null\n+++ b/package-web/tests/repro_bubbles_test.wado\n@@ -0,0 +1,45 @@\n+use {\n+    AddEventListenerOptions,\n+    AddEventListenerOptionsOrBool,\n+    Document,\n+    Dom,\n+    Element,\n+    Event,\n+    EventInit,\n+    EventTarget,\n+    Node,\n+} from \"../src/dom.wado\";\n+use { SurfaceDom } from \"../src/surface_dom.wado\";\n+\n+test \"an event made with bubbles reaches the parent\" {\n+    let mut dom = SurfaceDom::new();\n+    let mut bubbled = 0;\n+    with &mut dom do {\n+        let doc = Dom::document();\n+        let body = doc.body().unwrap();\n+        let div = doc.create_element(\"div\");\n+        body.append_child(div);\n+        body.add_event_listener(\"probe\", |_: Event| bubbled += 1);\n+        div.dispatch_event(Event::new(\"probe\", Option::Some(EventInit { bubbles: Option::Some(true) })));\n+    };\n+    assert bubbled == 1;\n+}\n+\n+test \"a listener added with once hears one event\" {\n+    let mut dom = SurfaceDom::new();\n+    let mut heard = 0;\n+    with &mut dom do {\n+        let doc = Dom::document();\n+        let body = doc.body().unwrap();\n+        body.add_event_listener(\n+            \"probe\",\n+            |_: Event| heard += 1,\n+            Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {\n+                once: Option::Some(true),\n+            })),\n+        );\n+        body.dispatch_event(Event::new(\"probe\"));\n+        body.dispatch_event(Event::new(\"probe\"));\n+    };\n+    assert heard == 1;\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-web/tests/repro_bubbles_test.wado"
+          ],
+          "expect": "condition: heard == 1",
+          "verified": true,
+          "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.15s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test package-web/tests/repro_bubbles_test.wado`\n[00:00:00.1690] ../src/surface_dom.wado:629:44: warning: `options` shadows a binding of the same name; rename it, or mark the binder `#[allow(shadowed_name)]` if that is deliberate\n[00:00:00.1690] package-web/tests/repro_bubbles_test.wado:4:5: warning: import `Document` is never used\n[00:00:00.1690] package-web/tests/repro_bubbles_test.wado:6:5: warning: import `Element` is never used\n[00:00:00.1690] package-web/tests/repro_bubbles_test.wado:9:5: warning: import `EventTarget` is never used\n[00:00:00.1690] package-web/tests/repro_bubbles_test.wado:10:5: warning: import `Node` is never used\n</stderr>\n<stdout>\n[327ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event (7ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x3832 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event$cold0\n    3:   0x2fc8 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event\n    4:   0x3642 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_1_a_listener_added_with_once_hears_one_event: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_a_listener_added_with_once_hears_one_event at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:44\n    condition: heard == 1\n    heard: 2\n    \nnot ok  package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent (7ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x37dd - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent$cold0\n    3:   0x2e6f - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent\n    4:   0x3630 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_0_an_event_made_with_bubbles_reaches_the_parent: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_an_event_made_with_bubbles_reaches_the_parent at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:25\n    condition: bubbled == 1\n    bubbled: 0\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.62s]\nload:    1 ok, 0 failed  [cpu: 74ms]\ntest:    0 passed, 2 failed  [cpu: 13ms]\nwall:    2.03s\n\ntest failures:\n    package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event\n    package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent\n</stdout>"
+        }
+      }
+    ],
+    "turns": 24,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn flat_params_in_buffer|MAX_FLAT_ASYNC|fn cm_attr_cm_name|cm_attr_cm_name\\(",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn to_upper_camel_case",
+          "output_mode": "content",
+          "-A": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/glue.rs",
+          "offset": 225,
+          "limit": 90
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/component_model.rs",
+          "offset": 5075,
+          "limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "flat_params_in_buffer\\(|fn params_in_buffer",
+          "output_mode": "content",
+          "-B": 3,
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\\$settle",
+          "path": "wado-from-idl/src/glue.rs",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/wir_build/functions.rs",
+          "offset": 110,
+          "limit": 90
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/wir_build/functions.rs",
+          "offset": 199,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn flat_count",
+          "path": "wado-compiler/src/component_model.rs",
+          "output_mode": "content",
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub variant|OrString\\b|Or[A-Z]\\w*\\)|Or[A-Z]\\w*>|Or[A-Z]\\w*,",
+          "path": "package-web/src/dom.wado",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-web/src/dom.wado",
+          "offset": 1,
+          "limit": 262
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "CmBoundary::Name\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/ast.rs",
+          "offset": 2205,
+          "limit": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "cm_member_name|fn cm_name\\b|\\.cm_name\\(\\)",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/webidl.rs",
+          "offset": 1480,
+          "limit": 170
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "params_in_buffer\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-B": 3,
+          "-A": 10
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn remove_event_listener|fn dispatch_event|bubbles|fn toggle_popover|fn import_node|fn get_root_node|fn create_element_ns",
+          "path": "package-web/src/surface_dom.wado",
+          "output_mode": "content",
+          "-A": 14
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-web/src/surface_dom.wado",
+          "offset": 560,
+          "limit": 120
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "package-web",
+          "path": "mise.toml",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "wado.*test|cd package",
+          "path": "mise.toml",
+          "output_mode": "content",
+          "head_limit": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "package-web/tests/repro_bubbles_test.wado",
+          "content": "use {\n    AddEventListenerOptions,\n    AddEventListenerOptionsOrBool,\n    Document,\n    Dom,\n    Element,\n    Event,\n    EventInit,\n    EventTarget,\n    Node,\n    SurfaceDom,\n} from \"wado-lang:web\";\n\ntest \"an event made with bubbles reaches the parent\" {\n    let mut dom = SurfaceDom::new();\n    let mut bubbled = 0;\n    with &mut dom do {\n        let doc = Dom::document();\n        let body = doc.body().unwrap();\n        let div = doc.create_element(\"div\");\n        body.append_child(div);\n        body.add_event_listener(\"probe\", |_: Event| bubbled += 1);\n        div.dispatch_event(Event::new(\"probe\", Option::Some(EventInit { bubbles: Option::Some(true) })));\n    };\n    assert bubbled == 1;\n}\n\ntest \"a listener added with once hears one event\" {\n    let mut dom = SurfaceDom::new();\n    let mut heard = 0;\n    with &mut dom do {\n        let doc = Dom::document();\n        let body = doc.body().unwrap();\n        body.add_event_listener(\n            \"probe\",\n            |_: Event| heard += 1,\n            Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {\n                once: Option::Some(true),\n            })),\n        );\n        body.dispatch_event(Event::new(\"probe\"));\n        body.dispatch_event(Event::new(\"probe\"));\n    };\n    assert heard == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-web/tests/repro_bubbles_test.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling libc v0.2.191\n   Compiling serde v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling equivalent v1.0.3\n   Compiling cfg-if v1.0.5\n   Compiling anyhow v1.0.104\n   Compiling find-msvc-tools v0.1.15\n   Compiling shlex v2.0.1\n   Compiling syn v3.0.9\n   Compiling memchr v2.8.3\n   Compiling jobserver v0.1.35\n   Compiling cc v1.11.0\n   Compiling libm v0.2.16\n   Compiling hashbrown v0.17.1\n   Compiling indexmap v2.14.2\n   Compiling log v0.4.35\n   Compiling syn v2.0.119\n   Compiling bitflags v2.13.2\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling itoa v1.0.18\n   Compiling serde_json v1.0.154\n   Compiling typenum v1.20.1\n   Compiling semver v1.0.28\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling pin-project-lite v0.2.17\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling synstructure v0.14.0\n   Compiling allocator-api2 v0.2.21\n   Compiling thiserror v2.0.21\n   Compiling futures-core v0.3.34\n   Compiling heck v0.5.0\n   Compiling fnv v1.0.7\n   Compiling zerofrom-derive v0.1.8\n   Compiling target-lexicon v0.13.5\n   Compiling bytes v1.12.1\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling futures-sink v0.3.34\n   Compiling zerofrom v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling cranelift-bitset v0.137.1\n   Compiling stable_deref_trait v1.2.1\n   Compiling leb128fmt v0.1.0\n   Compiling yoke v0.8.4\n   Compiling cranelift-srcgen v0.137.1\n   Compiling slab v0.4.12\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling bumpalo v3.20.3\n   Compiling zerovec-derive v0.11.7\n   Compiling generic-array v0.14.7\n   Compiling thiserror v1.0.69\n   Compiling rustc-hash v2.1.3\n   Compiling zerovec v0.11.9\n   Compiling cranelift-entity v0.137.1\n   Compiling pulley-macros v50.0.1\n   Compiling futures-macro v0.3.34\n   Compiling displaydoc v0.2.7\n   Compiling rustversion v1.0.23\n   Compiling futures-task v0.3.34\n   Compiling zerocopy v0.8.63\n   Compiling futures-io v0.3.34\n   Compiling futures-util v0.3.34\n   Compiling thiserror-impl v1.0.69\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling ahash v0.8.12\n   Compiling errno v0.3.14\n   Compiling cmake v0.1.58\n   Compiling fs_extra v1.3.0\n   Compiling dunce v1.0.5\n   Compiling hashbrown v0.16.1\n   Compiling pkg-config v0.3.34\n   Compiling cranelift-isle v0.137.1\n   Compiling wasm-encoder v0.261.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling gimli v0.33.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling pulley-interpreter v50.0.1\n   Compiling cobs v0.3.0\n   Compiling tokio-macros v2.7.2\n   Compiling mio v1.2.4\n   Compiling socket2 v0.6.5\n   Compiling crossbeam-utils v0.8.23\n   Compiling crc32fast v1.5.4\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling postcard v1.1.3\n   Compiling encoding_rs v0.8.44\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling crossbeam-epoch v0.9.21\n   Compiling litemap v0.8.3\n   Compiling rustix v1.1.6\n   Compiling writeable v0.6.4\n   Compiling zeroize v1.9.1\n   Compiling utf_types v1.0.0\n   Compiling icu_locale_core v2.4.0\n   Compiling utf8_iter v1.1.0\n   Compiling digest v0.10.7\n   Compiling cranelift-codegen v0.137.1\n   Compiling hashbrown v0.14.5\n   Compiling zerotrie v0.2.5\n   Compiling potential_utf v0.1.6\n   Compiling tracing-attributes v0.1.31\n   Compiling tracing-core v0.1.36\n   Compiling ring v0.17.14\n   Compiling multiversion_no_op v1.0.0\n   Compiling scopeguard v1.2.0\n   Compiling cpufeatures v0.2.17\n   Compiling icu_properties_data v2.4.0\n   Compiling simdutf8 v0.1.5\n   Compiling arbitrary v1.5.0\n   Compiling cpp_demangle v0.5.1\n   Compiling crossbeam-deque v0.8.8\n   Compiling aws-lc-rs v1.19.0\n   Compiling icu_normalizer_data v2.4.0\n   Compiling core_detect v1.0.0\n   Compiling linux-raw-sys v0.12.1\n   Compiling cranelift-control v0.137.1\n   Compiling sha2 v0.10.9\n   Compiling tracing v0.1.44\n   Compiling icu_collections v2.4.0\n   Compiling icu_provider v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling unicode-width v0.2.3\n   Compiling termcolor v1.4.1\n   Compiling percent-encoding v2.3.2\n   Compiling arraydeque v0.5.1\n   Compiling rayon-core v1.13.0\n   Compiling either v1.19.0\n   Compiling id-arena v2.3.0\n   Compiling wit-parser v0.261.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling getrandom v0.4.3\n   Compiling untrusted v0.9.0\n   Compiling fixedbitset v0.4.2\n   Compiling cpufeatures v0.3.1\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling rustc-demangle v0.1.28\n   Compiling rand_core v0.10.1\n   Compiling wasmtime-environ v50.0.1\n   Compiling petgraph v0.6.5\n   Compiling wat v1.261.0\n   Compiling icu_normalizer v2.4.0\n   Compiling icu_properties v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling wasm-metadata v0.261.0\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wit-component v0.261.0\n   Compiling wasm-compose v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling futures-executor v0.3.34\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling hybrid-array v0.4.15\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling httparse v1.10.1\n   Compiling subtle v2.6.1\n   Compiling leb128 v0.2.7\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling uuid v1.29.0\n   Compiling debugid v0.8.0\n   Compiling wast v35.0.2\n   Compiling futures v0.3.34\n   Compiling idna v1.1.0\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling cranelift-frontend v0.137.1\n   Compiling cranelift-native v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling ident_case v1.0.1\n   Compiling fastrand v2.5.0\n   Compiling try-lock v0.2.5\n   Compiling strsim v0.11.1\n   Compiling atomic-waker v1.1.2\n   Compiling h2 v0.4.20\n   Compiling darling_core v0.20.11\n   Compiling want v0.3.2\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling witx v0.9.1\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling addr2line v0.26.1\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling wiggle-macro v50.0.1\n   Compiling tinyvec v1.13.3\n   Compiling const-oid v0.10.2\n   Compiling httpdate v1.0.3\n   Compiling tower-service v0.3.3\n   Compiling unicode-normalization v0.1.26\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling sync_wrapper v1.0.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling autocfg v1.5.1\n   Compiling winnow v1.0.5\n   Compiling ipnet v2.12.2\n   Compiling base64 v0.23.1\n   Compiling openssl-probe v0.2.2\n   Compiling tower-layer v0.3.3\n   Compiling tower v0.5.3\n   Compiling rustls-native-certs v0.8.5\n   Compiling hyper-util v0.1.21\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling num-traits v0.2.19\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling serde_spanned v1.1.2\n   Compiling aho-corasick v1.1.5\n   Compiling borrow-or-share v0.2.4\n   Compiling ryu v1.0.23\n   Compiling konst_macro_rules v0.2.19\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling regex-syntax v0.8.11\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling wiggle v50.0.1\n   Compiling unicode-xid v0.2.6\n   Compiling const_format_proc_macros v0.2.37\n   Compiling wasmtime-wasi v50.0.1\n   Compiling regex-automata v0.4.18\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling konst v0.2.20\n   Compiling serde_urlencoded v0.7.1\n   Compiling fluent-uri v0.4.1\n   Compiling pubgrub v0.4.0\n   Compiling derive_builder_macro v0.20.2\n   Compiling hyper-rustls v0.27.10\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling tower-http v0.6.11\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling iana-time-zone v0.1.65\n   Compiling glob v0.3.4\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling derive_builder v0.20.2\n   Compiling const_format v0.2.37\n   Compiling regex v1.13.1\n   Compiling strum_macros v0.27.2\n   Compiling getset v0.1.7\n   Compiling cty v0.2.2\n   Compiling strum v0.27.2\n   Compiling base64 v0.22.1\n   Compiling oci-spec v0.10.0\n   Compiling chrono v0.4.45\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling zlib-rs v0.6.8\n   Compiling lexopt v0.3.2\n   Compiling unicase v2.10.0\n   Compiling hex v0.4.3\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling oci-client v0.18.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `release` profile [optimized] target(s) in 10m 16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test package-web/tests/repro_bubbles_test.wado`\n[00:00:00.0019] package-web/tests/repro_bubbles_test.wado:12:8: error: dependency 'wado-lang:web' is not declared in [dependencies] of /home/runner/work/wado/wado/package-web/wado.toml\n</stderr>\n<stdout>\n[320ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-web/tests/repro_bubbles_test.wado (compile failed): package-web/tests/repro_bubbles_test.wado:12:8: dependency 'wado-lang:web' is not declared in [dependencies] of /home/runner/work/wado/wado/package-web/wado.toml\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    324ms\n\ncompile failures:\n    package-web/tests/repro_bubbles_test.wado\n        package-web/tests/repro_bubbles_test.wado:12:8: dependency 'wado-lang:web' is not declared in [dependencies] of /home/runner/work/wado/wado/package-web/wado.toml\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-web/tests/surface_dom_test.wado",
+          "offset": 1,
+          "limit": 22
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "package-web/tests/repro_bubbles_test.wado",
+          "content": "use {\n    AddEventListenerOptions,\n    AddEventListenerOptionsOrBool,\n    Document,\n    Dom,\n    Element,\n    Event,\n    EventInit,\n    EventTarget,\n    Node,\n} from \"../src/dom.wado\";\nuse { SurfaceDom } from \"../src/surface_dom.wado\";\n\ntest \"an event made with bubbles reaches the parent\" {\n    let mut dom = SurfaceDom::new();\n    let mut bubbled = 0;\n    with &mut dom do {\n        let doc = Dom::document();\n        let body = doc.body().unwrap();\n        let div = doc.create_element(\"div\");\n        body.append_child(div);\n        body.add_event_listener(\"probe\", |_: Event| bubbled += 1);\n        div.dispatch_event(Event::new(\"probe\", Option::Some(EventInit { bubbles: Option::Some(true) })));\n    };\n    assert bubbled == 1;\n}\n\ntest \"a listener added with once hears one event\" {\n    let mut dom = SurfaceDom::new();\n    let mut heard = 0;\n    with &mut dom do {\n        let doc = Dom::document();\n        let body = doc.body().unwrap();\n        body.add_event_listener(\n            \"probe\",\n            |_: Event| heard += 1,\n            Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {\n                once: Option::Some(true),\n            })),\n        );\n        body.dispatch_event(Event::new(\"probe\"));\n        body.dispatch_event(Event::new(\"probe\"));\n    };\n    assert heard == 1;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--release",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "package-web/tests/repro_bubbles_test.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 1\n<stderr>\n    Finished `release` profile [optimized] target(s) in 0.15s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/release/wado test package-web/tests/repro_bubbles_test.wado`\n[00:00:00.1679] ../src/surface_dom.wado:629:44: warning: `options` shadows a binding of the same name; rename it, or mark the binder `#[allow(shadowed_name)]` if that is deliberate\n[00:00:00.1679] package-web/tests/repro_bubbles_test.wado:4:5: warning: import `Document` is never used\n[00:00:00.1679] package-web/tests/repro_bubbles_test.wado:6:5: warning: import `Element` is never used\n[00:00:00.1679] package-web/tests/repro_bubbles_test.wado:9:5: warning: import `EventTarget` is never used\n[00:00:00.1679] package-web/tests/repro_bubbles_test.wado:10:5: warning: import `Node` is never used\n</stderr>\n<stdout>\n[325ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent (63ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x37dd - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent$cold0\n    3:   0x2e6f - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_0_an_event_made_with_bubbles_reaches_the_parent\n    4:   0x3630 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_0_an_event_made_with_bubbles_reaches_the_parent: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_an_event_made_with_bubbles_reaches_the_parent at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:25\n    condition: bubbled == 1\n    bubbled: 0\n    \nnot ok  package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event (63ms)\n  error while executing at wasm backtrace:\n    0:   0x682e - package-web/tests/repro_bubbles_test.wado!core:rt/panic$cold0\n    1:   0x44a2 - package-web/tests/repro_bubbles_test.wado!core:rt/panic\n    2:   0x3832 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event$cold0\n    3:   0x2fc8 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$test_1_a_listener_added_with_once_hears_one_event\n    4:   0x3642 - package-web/tests/repro_bubbles_test.wado!wado-lang:web@0.0.39/tests/repro_bubbles_test.wado/$cm_export__$test_1_a_listener_added_with_once_hears_one_event: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_a_listener_added_with_once_hears_one_event at wado-lang:web@0.0.39/tests/repro_bubbles_test.wado:44\n    condition: heard == 1\n    heard: 2\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.57s]\nload:    1 ok, 0 failed  [cpu: 73ms]\ntest:    0 passed, 2 failed  [cpu: 127ms]\nwall:    2.03s\n\ntest failures:\n    package-web/tests/repro_bubbles_test.wado :: a listener added with once hears one event\n    package-web/tests/repro_bubbles_test.wado :: an event made with bubbles reaches the parent\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "add-event-listener\"|#import-node\"|#scroll-into-view\"|#set-hidden\"|#toggle-popover\"",
+          "path": "package-web/glue",
+          "output_mode": "content",
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/component_model.rs",
+          "offset": 1900,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "inheritance|dictionar",
+          "path": "tools/webidl/snapshot.mjs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "tools/webidl/snapshot.mjs",
+          "offset": 86,
+          "limit": 70
+        },
+        "is_error": false,
+        "output": null
+      }
+    ],
+    "usage": {
+      "input_tokens": 50,
+      "output_tokens": 20033,
+      "cache_creation_input_tokens": 190126,
+      "cache_read_input_tokens": 1665651,
+      "long_prompts": {
+        "input_tokens": 4,
+        "output_tokens": 1165,
+        "cache_creation_input_tokens": 5796,
+        "cache_read_input_tokens": 201675,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001613,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 4933,
+          "cache_creation_input_tokens": 47712,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 51.424278122,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 390,
+          "cache_creation_input_tokens": 6672,
+          "cache_read_input_tokens": 47712,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 56.095143362,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 525,
+          "cache_creation_input_tokens": 2447,
+          "cache_read_input_tokens": 54384,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 61.701494712,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 194,
+          "cache_creation_input_tokens": 2300,
+          "cache_read_input_tokens": 56831,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 64.422716256,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 110,
+          "cache_creation_input_tokens": 2038,
+          "cache_read_input_tokens": 59131,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 65.863884531,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 354,
+          "cache_creation_input_tokens": 1087,
+          "cache_read_input_tokens": 61169,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 69.514346505,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 648,
+          "cache_creation_input_tokens": 826,
+          "cache_read_input_tokens": 62256,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 76.238673313,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 102,
+          "cache_creation_input_tokens": 1552,
+          "cache_read_input_tokens": 63082,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 77.657929088,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 932,
+          "cache_creation_input_tokens": 4207,
+          "cache_read_input_tokens": 64634,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 86.544880489,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 229,
+          "cache_creation_input_tokens": 1367,
+          "cache_read_input_tokens": 68841,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 88.808288236,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1032,
+          "cache_creation_input_tokens": 855,
+          "cache_read_input_tokens": 70208,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 100.367007941,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1388,
+          "cache_creation_input_tokens": 4434,
+          "cache_read_input_tokens": 71063,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 113.797324236,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 709,
+          "cache_creation_input_tokens": 5310,
+          "cache_read_input_tokens": 75497,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 121.275649987,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 301,
+          "cache_creation_input_tokens": 1174,
+          "cache_read_input_tokens": 80807,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 124.200688785,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 393,
+          "cache_creation_input_tokens": 1924,
+          "cache_read_input_tokens": 81981,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 128.368435394,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 130,
+          "cache_creation_input_tokens": 675,
+          "cache_read_input_tokens": 83905,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 130.094707948,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 779,
+          "cache_creation_input_tokens": 1162,
+          "cache_read_input_tokens": 84580,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 752.897304479,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 108,
+          "cache_creation_input_tokens": 92516,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 755.759052087,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 744,
+          "cache_creation_input_tokens": 393,
+          "cache_read_input_tokens": 92516,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 764.281011991,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 411,
+          "cache_creation_input_tokens": 2418,
+          "cache_read_input_tokens": 92909,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 769.611226168,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 306,
+          "cache_creation_input_tokens": 1816,
+          "cache_read_input_tokens": 95327,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 773.915305338,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 4150,
+          "cache_creation_input_tokens": 1445,
+          "cache_read_input_tokens": 97143,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 816.125332019,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 106,
+          "cache_creation_input_tokens": 4499,
+          "cache_read_input_tokens": 98588,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 818.786883829,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1059,
+          "cache_creation_input_tokens": 1297,
+          "cache_read_input_tokens": 103087,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 10672,
+    "output_tokens": 946,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
