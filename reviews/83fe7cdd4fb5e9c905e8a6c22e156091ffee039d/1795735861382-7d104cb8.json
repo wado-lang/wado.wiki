@@ -1,0 +1,618 @@
+{
+  "base": "2149ff5b913473ef7ed61b1a5fc28c7859ef9003",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 28,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn flat_params_in_buffer|fn write_function|is_async|async",
+          "path": "wado-from-idl/src/glue.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn flat_params_in_buffer",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/glue.rs",
+          "offset": 80,
+          "limit": 240
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "ExternSlotAccess",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "externref|ExternRef|slot",
+          "path": "wado-compiler/src/component_model.rs",
+          "output_mode": "content",
+          "head_limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/component_model.rs",
+          "offset": 1860,
+          "limit": 140
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "package-web/src/surface_dom.wado",
+          "offset": 500,
+          "limit": 180
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "dictionar|inheritance",
+          "path": "tools/webidl/snapshot.mjs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "pub fn to_upper_camel_case",
+          "path": "wado-from-idl/src/naming.rs",
+          "output_mode": "content",
+          "-A": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn callback_argument_word",
+          "path": "wado-from-idl/src/ir.rs",
+          "output_mode": "content",
+          "-A": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/glue.rs",
+          "offset": 760,
+          "limit": 80
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "cm_attr",
+          "path": "wado-from-idl/src/codegen.rs",
+          "output_mode": "content",
+          "-C": 2
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "test",
+            "-p",
+            "wado-from-idl"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling serde v1.0.229\n   Compiling equivalent v1.0.3\n   Compiling bitflags v2.13.2\n   Compiling version_check v0.9.5\n   Compiling cfg-if v1.0.5\n   Compiling zerocopy v0.8.63\n   Compiling rustversion v1.0.23\n   Compiling syn v3.0.9\n   Compiling ahash v0.8.12\n   Compiling leb128fmt v0.1.0\n   Compiling memchr v2.8.3\n   Compiling anyhow v1.0.104\n   Compiling hashbrown v0.17.1\n   Compiling semver v1.0.28\n   Compiling indexmap v2.14.2\n   Compiling crossbeam-utils v0.8.23\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling encoding_rs v0.8.44\n   Compiling allocator-api2 v0.2.21\n   Compiling serde_json v1.0.154\n   Compiling typenum v1.20.1\n   Compiling crossbeam-epoch v0.9.21\n   Compiling libm v0.2.16\n   Compiling hybrid-array v0.4.15\n   Compiling syn v2.0.119\n   Compiling scopeguard v1.2.0\n   Compiling itoa v1.0.18\n   Compiling crossbeam-deque v0.8.8\n   Compiling log v0.4.35\n   Compiling core_detect v1.0.0\n   Compiling simdutf8 v0.1.5\n   Compiling hashbrown v0.14.5\n   Compiling multiversion_no_op v1.0.0\n   Compiling thiserror v1.0.69\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling hashlink v0.8.4\n   Compiling ref-cast v1.0.27\n   Compiling unicode-width v0.2.3\n   Compiling bumpalo v3.20.3\n   Compiling id-arena v2.3.0\n   Compiling arraydeque v0.5.1\n   Compiling rayon-core v1.13.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling block-buffer v0.12.1\n   Compiling crypto-common v0.2.2\n   Compiling serde_derive v1.0.229\n   Compiling ref-cast-impl v1.0.27\n   Compiling fixedbitset v0.4.2\n   Compiling digest v0.11.3\n   Compiling petgraph v0.6.5\n   Compiling thiserror-impl v1.0.69\n   Compiling cranelift-bitset v0.137.1\n   Compiling smallvec v1.16.4\n   Compiling either v1.19.0\n   Compiling borrow-or-share v0.2.4\n   Compiling tinyvec v1.13.3\n   Compiling cpufeatures v0.3.1\n   Compiling sha2 v0.11.1\n   Compiling unicode-normalization v0.1.26\n   Compiling fluent-uri v0.4.1\n   Compiling rayon v1.12.0\n   Compiling cranelift-entity v0.137.1\n   Compiling rustc-hash v2.1.3\n   Compiling heck v0.5.0\n   Compiling lexopt v0.3.2\n   Compiling wasmparser v0.261.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling wasm-encoder v0.261.0\n   Compiling wit-parser v0.261.0\n   Compiling wast v261.0.0\n   Compiling wasm-metadata v0.261.0\n   Compiling wit-component v0.261.0\n   Compiling wat v1.261.0\n   Compiling wasm-compose v0.261.0\n   Compiling wit-encoder v0.261.0\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling wado-from-idl v0.0.39 (/home/runner/work/wado/wado/wado-from-idl)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 00s\n     Running unittests src/lib.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-from-idl/1b4c2ca975d2e170/out/wado_from_idl-1b4c2ca975d2e170)\n     Running unittests src/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-from-idl/e89f51c729f7bf3b/out/wado_from_idl-e89f51c729f7bf3b)\n     Running tests/e2e.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-from-idl/821d0dd491bc5c41/out/e2e-821d0dd491bc5c41)\n     Running tests/web_dom_is_fresh.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-from-idl/109c4dadf9eedccc/out/web_dom_is_fresh-109c4dadf9eedccc)\n     Running tests/webidl.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-from-idl/c24fbcf0534bd028/out/webidl-c24fbcf0534bd028)\n   Doc-tests wado_from_idl\n</stderr>\n<stdout>\n\nrunning 3 tests\ntest naming::tests::test_to_snake_case ... ok\ntest naming::tests::test_to_upper_camel_case ... ok\ntest naming::tests::a_webidl_identifier_avoids_the_keywords ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\ntest test_generated_attribute_header ... ok\ntest test_option_and_result_types ... ok\ntest test_enum_type ... ok\ntest test_record_type ... ok\ntest test_simple_function ... ok\ntest test_resource_type ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 2 tests\ntest package_web_lib_re_exports_every_generated_name ... ok\ntest package_web_dom_is_generated_from_the_vendored_snapshot ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s\n\n\nrunning 34 tests\ntest a_child_narrowing_only_the_result_keeps_the_parents ... ok\ntest a_callback_is_a_closure_the_host_calls_back_with_scalars_and_handles ... ok\ntest a_child_redeclaring_an_inherited_method_keeps_the_parents ... ok\ntest a_child_redeclaring_with_another_type_binds_under_its_interfaces_name ... ok\ntest a_constructor_is_new_and_a_method_names_its_arguments_in_kebab_case ... ok\ntest a_keyword_is_escaped_and_a_typedef_resolves ... ok\ntest a_dictionary_keeps_its_members_under_a_parent_that_binds_none ... ok\ntest a_mixin_folds_into_each_including_interface ... ok\ntest a_member_the_slice_cannot_express_is_skipped_and_reported ... ok\ntest a_parent_outside_the_slice_is_rejected ... ok\ntest a_dictionary_is_a_struct_crossing_as_a_record ... ok\ntest a_read_only_redeclaration_hides_the_inherited_setter_alone ... ok\ntest a_promise_is_an_async_call_settling_to_a_result ... ok\ntest a_required_nullable_member_left_none_is_null ... ok\ntest a_second_global_is_rejected ... ok\ntest a_redeclaration_hides_every_binding_above_it ... ok\ntest a_setter_restored_below_a_read_only_redeclaration_binds_under_its_interfaces_name ... ok\ntest a_sequence_is_a_list_either_way ... ok\ntest a_union_collapses_only_where_the_guest_supplies_the_value ... ok\ntest an_attribute_is_a_getter_and_a_setter_and_readonly_drops_the_setter ... ok\ntest a_type_without_a_binding_names_what_it_is ... ok\ntest a_union_of_several_types_is_a_variant_the_guest_supplies ... ok\ntest a_variadic_argument_is_a_list_the_glue_spreads ... ok\ntest an_inheritance_cycle_is_rejected ... ok\ntest an_html_constructor_is_not_new ... ok\ntest an_enum_whose_values_name_no_cases_is_skipped ... ok\ntest an_enum_is_a_wado_enum_crossing_as_its_cases_index ... ok\ntest an_interface_is_an_unrestricted_resource_with_its_own_cm_interface ... ok\ntest every_member_kind_parses_and_one_without_a_binding_is_reported ... ok\ntest classes_number_the_inheritance_forest_in_pre_order ... ok\ntest an_optional_argument_takes_its_webidl_default_or_null ... ok\ntest parameters_past_sixteen_core_values_are_read_from_memory ... ok\ntest the_skip_table_counts_each_cause_by_what_was_lost ... ok\ntest the_global_yields_the_dom_effect_with_its_resource_typed_attributes ... ok\n\ntest result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/glue.rs",
+          "offset": 20,
+          "limit": 55
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Glob",
+        "input": {
+          "pattern": "package-web/**/*.{mjs,js}"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "Options|Init|\\$f|BigInt|\\?\\? null\\)",
+          "path": "package-web/glue/dom.js",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "addEventListener|new globalThis.Event\\(|removeEventListener|scrollIntoView|createElement\\(|importNode|focus\\(|getRootNode|requestPointerLock|toggleAttribute|togglePopover|ariaNotify",
+          "path": "package-web/glue/dom.js",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/component_model.rs",
+          "offset": 620,
+          "limit": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "CmDeclScope::|enum CmDeclScope",
+          "path": "wado-compiler/src/component_model.rs",
+          "output_mode": "content",
+          "-B": 3,
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/component_model.rs",
+          "offset": 2440,
+          "limit": 180
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "list_carries|reads_params",
+          "path": "wado-from-idl/src/webidl.rs",
+          "output_mode": "content",
+          "-B": 8,
+          "-A": 8
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\"Promise\"|Promise",
+          "path": "wado-from-idl/src/webidl.rs",
+          "output_mode": "content",
+          "-n": true
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-from-idl/src/webidl.rs",
+          "offset": 1852,
+          "limit": 60
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "cm_attr_cm_name\\(|missing #\\[cm\\]",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "CmBoundary::Name",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/ast.rs",
+          "offset": 2205,
+          "limit": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "cm_identifier\\(\\)|fn cm_name_of|attrs.*cm_name",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\"None\"|\"Self\"",
+          "path": "wado-compiler/src/lexer.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\"none\"|\"self\"",
+          "path": "package-web/src/dom.wado",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      }
+    ],
+    "usage": {
+      "input_tokens": 58,
+      "output_tokens": 29344,
+      "cache_creation_input_tokens": 192926,
+      "cache_read_input_tokens": 2159960,
+      "long_prompts": {
+        "input_tokens": 14,
+        "output_tokens": 4888,
+        "cache_creation_input_tokens": 14417,
+        "cache_read_input_tokens": 735440,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001372,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 4884,
+          "cache_creation_input_tokens": 50772,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 50.250672876,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 106,
+          "cache_creation_input_tokens": 5496,
+          "cache_read_input_tokens": 50772,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 52.470639748,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 516,
+          "cache_creation_input_tokens": 4189,
+          "cache_read_input_tokens": 56268,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 57.767266814,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 295,
+          "cache_creation_input_tokens": 801,
+          "cache_read_input_tokens": 60457,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 60.920495367,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 107,
+          "cache_creation_input_tokens": 882,
+          "cache_read_input_tokens": 61258,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 62.531128266,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 265,
+          "cache_creation_input_tokens": 2771,
+          "cache_read_input_tokens": 62140,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 65.489294241,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1591,
+          "cache_creation_input_tokens": 2832,
+          "cache_read_input_tokens": 64911,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 80.928632476,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 274,
+          "cache_creation_input_tokens": 1940,
+          "cache_read_input_tokens": 67743,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 83.803804968,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 690,
+          "cache_creation_input_tokens": 842,
+          "cache_read_input_tokens": 69683,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 90.871699659,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2137,
+          "cache_creation_input_tokens": 1091,
+          "cache_read_input_tokens": 70525,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 113.394833398,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2483,
+          "cache_creation_input_tokens": 3569,
+          "cache_read_input_tokens": 71616,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 138.411253981,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2362,
+          "cache_creation_input_tokens": 3609,
+          "cache_read_input_tokens": 75185,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 463.667412202,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 413,
+          "cache_creation_input_tokens": 84706,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 469.903477243,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 409,
+          "cache_creation_input_tokens": 1462,
+          "cache_read_input_tokens": 84706,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 474.708559726,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 125,
+          "cache_creation_input_tokens": 442,
+          "cache_read_input_tokens": 86168,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 476.29351454,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 539,
+          "cache_creation_input_tokens": 1241,
+          "cache_read_input_tokens": 86610,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 482.15879882,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 605,
+          "cache_creation_input_tokens": 1989,
+          "cache_read_input_tokens": 87851,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 488.20723898,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 224,
+          "cache_creation_input_tokens": 1219,
+          "cache_read_input_tokens": 89840,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 490.585203881,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 255,
+          "cache_creation_input_tokens": 1058,
+          "cache_read_input_tokens": 91059,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 493.534743942,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 3462,
+          "cache_creation_input_tokens": 3494,
+          "cache_read_input_tokens": 92117,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 530.339499884,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2714,
+          "cache_creation_input_tokens": 4104,
+          "cache_read_input_tokens": 95611,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 558.877167955,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1138,
+          "cache_creation_input_tokens": 2867,
+          "cache_read_input_tokens": 99715,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 571.013353847,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 476,
+          "cache_creation_input_tokens": 2365,
+          "cache_read_input_tokens": 102582,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 576.445100995,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 189,
+          "cache_creation_input_tokens": 963,
+          "cache_read_input_tokens": 104947,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 578.752522747,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 106,
+          "cache_creation_input_tokens": 676,
+          "cache_read_input_tokens": 105910,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 580.200825698,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 193,
+          "cache_creation_input_tokens": 626,
+          "cache_read_input_tokens": 106586,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 582.696309118,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1499,
+          "cache_creation_input_tokens": 1276,
+          "cache_read_input_tokens": 107212,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 599.059455551,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1287,
+          "cache_creation_input_tokens": 5644,
+          "cache_read_input_tokens": 108488,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
