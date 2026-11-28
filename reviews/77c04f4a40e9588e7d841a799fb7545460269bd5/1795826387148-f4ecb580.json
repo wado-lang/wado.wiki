@@ -1,0 +1,463 @@
+{
+  "base": "494b212bdc7351f798d2a9dcf6fac3086ca0e8d6",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-dev-tools/src/rust_move.rs",
+        "summary": "`impl_header_range` decrements the `angles` counter (a `usize`) on every `>` outside braces, so a `>` or `>>` with no open angle bracket makes it underflow and the move panics.",
+        "detail": "The header scan treats every `>` outside braces as closing an angle bracket. A shift or comparison in an array length outside angle brackets, such as `impl Size for [u8; 4 >> 1] { … }`, hits `angles -= 1` while `angles` is 0. `mark_emptied_blocks` runs this scan on every impl block of every source file, not only the blocks being moved, so one such impl anywhere in the source aborts the whole command. I reproduced it: running `rust-move --dry-run` on a crate whose source file holds that impl panicked with 'attempt to subtract with overflow' at rust_move.rs:297. In a release build the counter wraps instead, the brace is never found, and the `expect(\"an impl block opens a brace\")` panics.",
+        "line": 297,
+        "repro": {
+          "patch": "diff --git a/scratch_probe/Cargo.toml b/scratch_probe/Cargo.toml\nnew file mode 100644\nindex 00000000000..31dfacc200a\n--- /dev/null\n+++ b/scratch_probe/Cargo.toml\n@@ -0,0 +1,6 @@\n+[package]\n+name = \"probe\"\n+version = \"0.1.0\"\n+edition = \"2021\"\n+\n+[workspace]\ndiff --git a/scratch_probe/src/a.rs b/scratch_probe/src/a.rs\nnew file mode 100644\nindex 00000000000..94c5c9b6a22\n--- /dev/null\n+++ b/scratch_probe/src/a.rs\n@@ -0,0 +1,13 @@\n+pub trait Size {\n+    fn size(&self) -> usize;\n+}\n+\n+impl Size for [u8; 4 >> 1] {\n+    fn size(&self) -> usize {\n+        2\n+    }\n+}\n+\n+pub fn compute(n: i32) -> i32 {\n+    n + [0u8; 2].size() as i32\n+}\ndiff --git a/scratch_probe/src/b.rs b/scratch_probe/src/b.rs\nnew file mode 100644\nindex 00000000000..6ef8c8dba3e\n--- /dev/null\n+++ b/scratch_probe/src/b.rs\n@@ -0,0 +1,3 @@\n+pub fn other() -> i32 {\n+    3\n+}\ndiff --git a/scratch_probe/src/main.rs b/scratch_probe/src/main.rs\nnew file mode 100644\nindex 00000000000..342533e56de\n--- /dev/null\n+++ b/scratch_probe/src/main.rs\n@@ -0,0 +1,5 @@\n+mod a;\n+mod b;\n+fn main() {\n+    a::compute(1);\n+}\n",
+          "run": [
+            "cargo",
+            "run",
+            "-p",
+            "wado-dev-tools",
+            "--",
+            "rust-move",
+            "--workspace",
+            "scratch_probe",
+            "--dry-run",
+            "--to",
+            "scratch_probe/src/b.rs",
+            "probe::a::compute"
+          ],
+          "expect": "attempt to subtract with overflow",
+          "verified": true,
+          "output": "exit code 101\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado-dev-tools rust-move --workspace scratch_probe --dry-run --to scratch_probe/src/b.rs 'probe::a::compute'`\n\nthread 'main' (12531) panicked at wado-dev-tools/src/rust_move.rs:297:58:\nattempt to subtract with overflow\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n</stderr>\n<stdout>\n</stdout>"
+        }
+      },
+      {
+        "file": "wado-dev-tools/src/rust_move.rs",
+        "summary": "`top_level_meaning` also probes `name!()`, so a source item whose name matches a prelude macro (`line`, `file`, `format`, `vec`, `write`, …) is reported as a conflicting binding and the import the moved code needs is not planned.",
+        "detail": "The probe function `fn rust_move_probe() { let _: name; name; name!(); }` merges the answers from all three namespaces into one `Meaning`. For a sibling helper `fn line(n: i32)`, the `line!()` probe resolves to std's `line!` macro, so the destination's meaning is not empty and differs from the source item's. `keep_source_items_in_reach` then calls `report_rebinding` and skips the `use super::a::line;` import, even though nothing in the destination binds `line` in the value namespace. I reproduced it: `src/a.rs` has `pub fn compute(n) { line(n) + 1 }` and a private `fn line`, `src/b.rs` is unrelated, and moving `compute` to `b.rs` reported \"`line` means one thing in src/a.rs and another in src/b.rs\" and planned no import. Applied, the moved code would not compile. The same false report hits `repeat_imports` for any imported name that is also a std macro.",
+        "line": 195,
+        "repro": null
+      }
+    ],
+    "turns": 15,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "InstanceKind::Static \\{",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-B": 3,
+          "-A": 6
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "lookup_function_signature\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-A": 5
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/call.rs",
+          "offset": 2829,
+          "limit": 90
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/call.rs",
+          "offset": 2270,
+          "limit": 190
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/elaborator/call.rs",
+          "offset": 2225,
+          "limit": 50
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn (newtype_of|receiver_generic_arity|declared_type_param_ids)\\b",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-A": 25
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "^type \\w+<T> = ",
+          "path": "wado-compiler/tests/fixtures",
+          "output_mode": "files_with_matches",
+          "head_limit": 15
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/generic_newtype_inherited_static.wado"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/tests/fixtures/concrete_impl_on_generic_newtype.wado"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "probe_nt.wado",
+          "content": "struct Wrap<T> { v: T }\ntype Same<T> = Wrap<T>;\nstruct Bx<T> { v: T }\n\ntrait Marked with () { fn mark(&self) -> i32; }\nimpl<T> Marked for Same<T> { fn mark(&self) -> i32 { return 2; } }\nimpl<T> Marked for Bx<T> { fn mark(&self) -> i32 { return 3; } }\n\ntrait Keep with () { fn keep(seed: Self, n: i64) -> i64; }\nimpl<T: Marked> Keep for T {\n    fn keep(seed: T, n: i64) -> i64 { return n + seed.mark() as i64; }\n}\n\ntest \"bare generic struct\" {\n    let b = Bx::<i32> { v: 1 };\n    assert Bx::keep(b, 5_000_000_000) == 5_000_000_003;\n}\n\ntest \"bare generic newtype\" {\n    let s: Same<i32> = Wrap { v: 1 } as Same<i32>;\n    assert Same::keep(s, 5_000_000_000) == 5_000_000_002;\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "--bin",
+            "wado",
+            "--",
+            "test",
+            "probe_nt.wado"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling libc v0.2.191\n   Compiling serde v1.0.229\n   Compiling equivalent v1.0.3\n   Compiling log v0.4.35\n   Compiling cfg-if v1.0.5\n   Compiling find-msvc-tools v0.1.15\n   Compiling syn v3.0.9\n   Compiling jobserver v0.1.35\n   Compiling shlex v2.0.1\n   Compiling cc v1.11.0\n   Compiling hashbrown v0.17.1\n   Compiling anyhow v1.0.104\n   Compiling memchr v2.8.3\n   Compiling indexmap v2.14.2\n   Compiling libm v0.2.16\n   Compiling syn v2.0.119\n   Compiling itoa v1.0.18\n   Compiling bitflags v2.13.2\n   Compiling fnv v1.0.7\n   Compiling version_check v0.9.5\n   Compiling once_cell v1.21.4\n   Compiling zmij v1.0.23\n   Compiling typenum v1.20.1\n   Compiling semver v1.0.28\n   Compiling leb128fmt v0.1.0\n   Compiling serde_json v1.0.154\n   Compiling heck v0.5.0\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling pin-project-lite v0.2.17\n   Compiling synstructure v0.14.0\n   Compiling thiserror v2.0.21\n   Compiling allocator-api2 v0.2.21\n   Compiling futures-core v0.3.34\n   Compiling futures-sink v0.3.34\n   Compiling bytes v1.12.1\n   Compiling stable_deref_trait v1.2.1\n   Compiling slab v0.4.12\n   Compiling cranelift-srcgen v0.137.1\n   Compiling target-lexicon v0.13.5\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling futures-channel v0.3.34\n   Compiling bumpalo v3.20.3\n   Compiling generic-array v0.14.7\n   Compiling rustc-hash v2.1.3\n   Compiling zerocopy v0.8.63\n   Compiling futures-task v0.3.34\n   Compiling futures-io v0.3.34\n   Compiling rustversion v1.0.23\n   Compiling ahash v0.8.12\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling id-arena v2.3.0\n   Compiling cranelift-isle v0.137.1\n   Compiling hashbrown v0.16.1\n   Compiling thiserror v1.0.69\n   Compiling fs_extra v1.3.0\n   Compiling aws-lc-sys v0.47.0\n   Compiling gimli v0.33.0\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling zerovec-derive v0.11.7\n   Compiling pulley-macros v50.0.1\n   Compiling zerofrom v0.1.8\n   Compiling yoke v0.8.4\n   Compiling displaydoc v0.2.7\n   Compiling futures-macro v0.3.34\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling cranelift-entity v0.137.1\n   Compiling zerovec v0.11.9\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling futures-util v0.3.34\n   Compiling pulley-interpreter v50.0.1\n   Compiling wasm-encoder v0.261.0\n   Compiling cobs v0.3.0\n   Compiling thiserror-impl v1.0.69\n   Compiling tokio-macros v2.7.2\n   Compiling signal-hook-registry v1.4.8\n   Compiling mio v1.2.4\n   Compiling socket2 v0.6.5\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling crossbeam-utils v0.8.23\n   Compiling crc32fast v1.5.4\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling tokio v1.54.1\n   Compiling encoding_rs v0.8.44\n   Compiling postcard v1.1.3\n   Compiling tinystr v0.8.5\n   Compiling cranelift-bforest v0.137.1\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling utf_types v1.0.0\n   Compiling crossbeam-epoch v0.9.21\n   Compiling litemap v0.8.3\n   Compiling rustix v1.1.6\n   Compiling writeable v0.6.4\n   Compiling zeroize v1.9.1\n   Compiling icu_locale_core v2.4.0\n   Compiling utf8_iter v1.1.0\n   Compiling digest v0.10.7\n   Compiling hashbrown v0.14.5\n   Compiling potential_utf v0.1.6\n   Compiling zerotrie v0.2.5\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling icu_normalizer_data v2.4.0\n   Compiling multiversion_no_op v1.0.0\n   Compiling crossbeam-deque v0.8.8\n   Compiling scopeguard v1.2.0\n   Compiling cpufeatures v0.2.17\n   Compiling linux-raw-sys v0.12.1\n   Compiling cranelift-codegen v0.137.1\n   Compiling simdutf8 v0.1.5\n   Compiling arbitrary v1.5.0\n   Compiling icu_properties_data v2.4.0\n   Compiling aws-lc-rs v1.19.0\n   Compiling cpp_demangle v0.5.1\n   Compiling core_detect v1.0.0\n   Compiling cranelift-control v0.137.1\n   Compiling tracing v0.1.44\n   Compiling sha2 v0.10.9\n   Compiling icu_provider v2.4.0\n   Compiling icu_collections v2.4.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling rustls-pki-types v1.15.1\n   Compiling regalloc2 v0.15.2\n   Compiling unicode-width v0.2.3\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling arraydeque v0.5.1\n   Compiling termcolor v1.4.1\n   Compiling either v1.19.0\n   Compiling percent-encoding v2.3.2\n   Compiling rayon-core v1.13.0\n   Compiling wasmprinter v0.261.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling wast v261.0.0\n   Compiling wit-parser v0.261.0\n   Compiling http v1.5.0\n   Compiling getrandom v0.2.17\n   Compiling fixedbitset v0.4.2\n   Compiling rand_core v0.10.1\n   Compiling rustc-demangle v0.1.28\n   Compiling getrandom v0.4.3\n   Compiling untrusted v0.9.0\n   Compiling cpufeatures v0.3.1\n   Compiling wasmtime-environ v50.0.1\n   Compiling petgraph v0.6.5\n   Compiling wasm-metadata v0.261.0\n   Compiling wat v1.261.0\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling ittapi-sys v0.4.0\n   Compiling rustls v0.23.46\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling idna_adapter v1.2.2\n   Compiling wit-component v0.261.0\n   Compiling rustls-webpki v0.103.16\n   Compiling http-body v1.1.0\n   Compiling form_urlencoded v1.2.2\n   Compiling futures-executor v0.3.34\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling hybrid-array v0.4.15\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling leb128 v0.2.7\n   Compiling httparse v1.10.1\n   Compiling uuid v1.29.0\n   Compiling subtle v2.6.1\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling debugid v0.8.0\n   Compiling wast v35.0.2\n   Compiling futures v0.3.34\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling idna v1.1.0\n   Compiling cranelift-frontend v0.137.1\n   Compiling cranelift-native v0.137.1\n   Compiling itertools v0.14.0\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime v50.0.1\n   Compiling atomic-waker v1.1.2\n   Compiling fastrand v2.5.0\n   Compiling try-lock v0.2.5\n   Compiling strsim v0.11.1\n   Compiling ident_case v1.0.1\n   Compiling darling_core v0.20.11\n   Compiling want v0.3.2\n   Compiling tempfile v3.27.0\n   Compiling h2 v0.4.20\n   Compiling ittapi v0.4.0\n   Compiling url v2.5.8\n   Compiling witx v0.9.1\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling memfd v0.6.6\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling tower-service v0.3.3\n   Compiling tinyvec v1.13.3\n   Compiling wiggle-macro v50.0.1\n   Compiling const-oid v0.10.2\n   Compiling httpdate v1.0.3\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling unicode-normalization v0.1.26\n   Compiling wiggle-generate v50.0.1\n   Compiling darling_macro v0.20.11\n   Compiling tokio-rustls v0.26.6\n   Compiling ref-cast v1.0.27\n   Compiling darling v0.20.11\n   Compiling sha2 v0.11.1\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling sync_wrapper v1.0.2\n   Compiling base64 v0.23.1\n   Compiling tower-layer v0.3.3\n   Compiling openssl-probe v0.2.2\n   Compiling ipnet v2.12.2\n   Compiling winnow v1.0.5\n   Compiling autocfg v1.5.1\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling num-traits v0.2.19\n   Compiling hyper-util v0.1.21\n   Compiling rustls-native-certs v0.8.5\n   Compiling tower v0.5.3\n   Compiling rand v0.10.3\n   Compiling derive_builder_core v0.20.2\n   Compiling http-body-util v0.1.5\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling wiggle v50.0.1\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling version-ranges v0.1.3\n   Compiling priority-queue v2.7.0\n   Compiling aho-corasick v1.1.5\n   Compiling serde_spanned v1.1.2\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling konst_macro_rules v0.2.19\n   Compiling regex-syntax v0.8.11\n   Compiling borrow-or-share v0.2.4\n   Compiling unicode-xid v0.2.6\n   Compiling ryu v1.0.23\n   Compiling const_format_proc_macros v0.2.37\n   Compiling serde_urlencoded v0.7.1\n   Compiling derive_builder_macro v0.20.2\n   Compiling fluent-uri v0.4.1\n   Compiling regex-automata v0.4.18\n   Compiling konst v0.2.20\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling pubgrub v0.4.0\n   Compiling wasmtime-wasi v50.0.1\n   Compiling tower-http v0.6.11\n   Compiling hyper-rustls v0.27.10\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling libmimalloc-sys v0.1.49\n   Compiling iana-time-zone v0.1.65\n   Compiling glob v0.3.4\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling reqwest v0.13.5\n   Compiling regex v1.13.1\n   Compiling const_format v0.2.37\n   Compiling derive_builder v0.20.2\n   Compiling getset v0.1.7\n   Compiling strum_macros v0.27.2\n   Compiling strum v0.27.2\n   Compiling base64 v0.22.1\n   Compiling cty v0.2.2\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling oci-spec v0.10.0\n   Compiling chrono v0.4.45\n   Compiling olpc-cjson v0.1.4\n   Compiling http-auth v0.1.10\n   Compiling unicase v2.10.0\n   Compiling lexopt v0.3.2\n   Compiling zlib-rs v0.6.8\n   Compiling hex v0.4.3\n   Compiling oci-client v0.18.0\n   Compiling mimalloc v0.1.52\n   Compiling docker_credential v1.4.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-cli v0.0.39 (/home/runner/work/wado/wado/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13m 00s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test probe_nt.wado`\n</stderr>\n<stdout>\n[672ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 396ms]\nload:    1 ok, 0 failed  [cpu: 3ms]\ntest:    2 passed, 0 failed  [cpu: 134ms]\nwall:    1.14s\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-dev-tools/src/rust_move.rs",
+          "offset": 1340,
+          "limit": 20
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-dev-tools/src/rust_move/probe_macro_name.rs",
+          "content": "use super::tests_support::*;\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Glob",
+        "input": {
+          "pattern": "wado-dev-tools/src/*.rs"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "scratch_probe/Cargo.toml",
+          "content": "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "scratch_probe/src/main.rs",
+          "content": "mod a;\nmod b;\nfn main() {\n    a::compute(1);\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "scratch_probe/src/a.rs",
+          "content": "pub fn compute(n: i32) -> i32 {\n    line(n) + 1\n}\n\nfn line(n: i32) -> i32 {\n    n * 2\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "scratch_probe/src/b.rs",
+          "content": "pub fn other() -> i32 {\n    3\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "-p",
+            "wado-dev-tools",
+            "--",
+            "rust-move",
+            "--workspace",
+            "scratch_probe",
+            "--dry-run",
+            "--to",
+            "scratch_probe/src/b.rs",
+            "probe::a::compute"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling futures-util v0.3.34\n   Compiling tokio v1.54.1\n   Compiling tracing v0.1.44\n   Compiling form_urlencoded v1.2.2\n   Compiling url v2.5.8\n   Compiling digest v0.11.3\n   Compiling sha2 v0.11.1\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling futures-executor v0.3.34\n   Compiling futures v0.3.34\n   Compiling wasmtime v50.0.1\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling tokio-util v0.7.20\n   Compiling h2 v0.4.20\n   Compiling hyper v1.12.0\n   Compiling tokio-rustls v0.26.6\n   Compiling tower v0.5.3\n   Compiling hyper-util v0.1.21\n   Compiling hyper-rustls v0.27.10\n   Compiling tower-http v0.6.11\n   Compiling iana-time-zone v0.1.65\n   Compiling reqwest v0.13.5\n   Compiling wiggle v50.0.1\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling wasmtime-wasi v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-dev-tools v0.0.39 (/home/runner/work/wado/wado/wado-dev-tools)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 59s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado-dev-tools rust-move --workspace scratch_probe --dry-run --to scratch_probe/src/b.rs 'probe::a::compute'`\n</stderr>\n<stdout>\nby hand: `compute` is named in scratch_probe/src/main.rs\nby hand: `line` means one thing in scratch_probe/src/a.rs and another in scratch_probe/src/b.rs, where the moved code now reads it\nwiden scratch_probe/src/a.rs:5 to pub(super)\nmove scratch_probe/src/a.rs:1 `compute` to scratch_probe/src/b.rs\nnext: `cargo check` names a trait import the moved code calls a method of, and `cargo clippy --fix` removes the imports left unused\n</stdout>"
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "scratch_probe/src/a.rs",
+          "content": "pub trait Size {\n    fn size(&self) -> usize;\n}\n\nimpl Size for [u8; 4 >> 1] {\n    fn size(&self) -> usize {\n        2\n    }\n}\n\npub fn compute(n: i32) -> i32 {\n    n + [0u8; 2].size() as i32\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "run",
+            "-p",
+            "wado-dev-tools",
+            "--",
+            "rust-move",
+            "--workspace",
+            "scratch_probe",
+            "--dry-run",
+            "--to",
+            "scratch_probe/src/b.rs",
+            "probe::a::compute"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 101\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado-dev-tools rust-move --workspace scratch_probe --dry-run --to scratch_probe/src/b.rs 'probe::a::compute'`\n\nthread 'main' (12250) panicked at wado-dev-tools/src/rust_move.rs:297:58:\nattempt to subtract with overflow\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn impl_slots\\b|fn header_answers_bound_args|header_answers_bound_args\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content",
+          "-A": 12
+        },
+        "is_error": false,
+        "output": null
+      }
+    ],
+    "usage": {
+      "input_tokens": 32,
+      "output_tokens": 19761,
+      "cache_creation_input_tokens": 701665,
+      "cache_read_input_tokens": 2661103,
+      "long_prompts": {
+        "input_tokens": 32,
+        "output_tokens": 19761,
+        "cache_creation_input_tokens": 701665,
+        "cache_read_input_tokens": 2661103,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001583,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 3767,
+          "cache_creation_input_tokens": 199310,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 38.287474825,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 110,
+          "cache_creation_input_tokens": 5630,
+          "cache_read_input_tokens": 199310,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 40.964043266,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2726,
+          "cache_creation_input_tokens": 1920,
+          "cache_read_input_tokens": 204940,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 69.311075779,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 110,
+          "cache_creation_input_tokens": 6451,
+          "cache_read_input_tokens": 206860,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 71.887565467,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 3001,
+          "cache_creation_input_tokens": 1126,
+          "cache_read_input_tokens": 213311,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 102.611088313,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1800,
+          "cache_creation_input_tokens": 5993,
+          "cache_read_input_tokens": 214437,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 121.360811902,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 154,
+          "cache_creation_input_tokens": 2312,
+          "cache_read_input_tokens": 220430,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 124.192919989,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 944,
+          "cache_creation_input_tokens": 2000,
+          "cache_read_input_tokens": 222742,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 913.747848427,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 3601,
+          "cache_creation_input_tokens": 231418,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 952.196042896,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 104,
+          "cache_creation_input_tokens": 3873,
+          "cache_read_input_tokens": 231418,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 954.722402057,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 194,
+          "cache_creation_input_tokens": 139,
+          "cache_read_input_tokens": 235291,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 957.316483578,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 894,
+          "cache_creation_input_tokens": 434,
+          "cache_read_input_tokens": 235430,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 1269.211252312,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 793,
+          "cache_creation_input_tokens": 237920,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 1282.687432284,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 596,
+          "cache_creation_input_tokens": 1094,
+          "cache_read_input_tokens": 237920,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 1288.726586817,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 967,
+          "cache_creation_input_tokens": 2045,
+          "cache_read_input_tokens": 239014,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 41558,
+    "output_tokens": 1216,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
