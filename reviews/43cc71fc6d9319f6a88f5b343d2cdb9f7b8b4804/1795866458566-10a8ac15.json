@@ -1,0 +1,30 @@
+{
+  "base": "e9bace24ce334bbfc66404ed85cd0b5a6c8b4f74",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChVGm2ZQPo4wBkaP3mWAK\"}"
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
