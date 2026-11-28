@@ -1,0 +1,107 @@
+{
+  "base": "ae5be753ce30647e5e6f735f8b229e2b456c3b96",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": "4 of 4 searches failed, the first with: HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChW4VDdpvW626GP6XYTG3\"}",
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChW4VDdpvW626GP6XYTG3\"}",
+        "focus": "batch 1: package-eddy/src/syntax.wado:177 fn read, package-eddy/src/syntax.wado:129 fn wado_rows, package-eddy/src/syntax.wado:83 fn rust_rows, package-eddy/src/syntax.wado:1 , package-eddy/src/units.wado:236 fn items_of, package-eddy/src/syntax.wado:24 struct Definition, package-eddy/src/units.wado:278 fn item_name, package-eddy/src/syntax.wado:59 fn trivia_row, package-eddy/src/syntax.wado:248 fn marks_test, package-eddy/src/syntax.wado:48 variant Row, package-eddy/src/syntax.wado:41 enum Role, package-wado/src/lib.wado:1 , package-gale-rust/src/lib.wado:1 , package-eddy/wado.toml:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChW4VE2deV2LfniUEd8xp\"}",
+        "focus": "batch 2: package-eddy/src/syntax.wado:71 fn definitions, package-eddy/src/syntax.wado:177 fn read, package-eddy/src/syntax.wado:129 fn wado_rows, package-eddy/src/syntax.wado:83 fn rust_rows, package-eddy/src/syntax.wado:1 , package-eddy/src/units.wado:236 fn items_of, package-eddy/src/syntax.wado:24 struct Definition, package-eddy/src/syntax.wado:59 fn trivia_row, package-eddy/src/syntax.wado:248 fn marks_test, package-eddy/src/units.wado:1 , package-eddy/src/units.wado:428 test \"an item header is read past its modifiers\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChW4VEKjvuDrX35pXSRLH\"}",
+        "focus": "batch 3: package-eddy/src/units.wado:278 fn item_name, package-eddy/src/syntax.wado:71 fn definitions, package-eddy/src/units.wado:81 fn units",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChW4VEadHZkX3xbFZwGsD\"}",
+        "focus": "batch 4: package-eddy/src/units.wado:437 test \"an item spans what its parser reads, its attributes and the comments right above included\", package-eddy/src/units.wado:374 test \"a change is read by the definitions it touched, whole, with what it added and removed marked\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      }
+    ],
+    "candidates": [],
+    "triage_error": null,
+    "reproductions": []
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
