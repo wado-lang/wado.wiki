@@ -1,0 +1,497 @@
+{
+  "base": "adeea9fe09d792936a916714bf131d955a31a03d",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 21,
+    "calls": [
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "doc_comment_here|fn doc_block|doc_block\\(",
+          "path": "wado-compiler/src",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/comment.rs",
+          "limit": 80
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "let (flag_)?doc = self.doc_comment_here\\(\\);",
+          "path": "wado-compiler/src/parser.rs",
+          "output_mode": "content",
+          "-B": 8
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/parser.rs",
+          "offset": 7520,
+          "limit": 70
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/parser.rs",
+          "offset": 490,
+          "limit": 30
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "doc: (doc|None|flag_doc)",
+          "path": "wado-compiler/src/parser.rs",
+          "output_mode": "content"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "doc_block|CommentKind::DocLine",
+          "output_mode": "content",
+          "glob": "*.rs"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "ModuleDoc|module_doc",
+          "output_mode": "content",
+          "glob": "*.rs"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/doc.rs",
+          "offset": 685,
+          "limit": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/zz_probe.rs",
+          "content": "fn show(src: &str) {\n    let f = wado_compiler::format(src);\n    match f {\n        Ok(f) => {\n            let f2 = wado_compiler::format(&f).map_err(|e| format!(\"{e:?}\"));\n            let idem = f2.as_deref() == Ok(f.as_str());\n            println!(\"=== SRC\\n{src}--- OUT (idempotent={idem})\\n{f}\");\n            if !idem {\n                println!(\"--- OUT2\\n{}\", f2.unwrap_or_default());\n            }\n        }\n        Err(e) => println!(\"=== SRC\\n{src}--- ERR {e:?}\"),\n    }\n}\n\n#[test]\nfn probe() {\n    for s in [\n        \"use { x } from \\\"./x.wado\\\";\\n/// d\\nfn f() {}\\n\",\n        \"struct S {\\n    a: i32,\\n    /// d\\n    #[wire(positional)]\\n    b: i32,\\n}\\n\",\n        \"impl S {\\n    fn a() {}\\n    /// d\\n    #[inline]\\n    fn b() {}\\n}\\n\",\n        \"enum E {\\n    A,\\n    /// d\\n\\n    B,\\n}\\n\",\n        \"//! M\\n#![no_prelude]\\nfn f() {}\\n\",\n        \"#![no_prelude]\\n//! M\\n\\n/// D\\nfn f() {}\\n\",\n        \"fn f() -> String {\\n    return `${ {\\n        /// Local.\\n        struct L { v: i32 }\\n        1\\n    } }`;\\n}\\n\",\n        \"variant V {\\n    /// a\\n    A(i32),\\n    /// b\\n\\n    B,\\n}\\n\",\n        \"impl S {\\n    /// c\\n    pub const X: i32 = 1;\\n    fn a() {}\\n}\\n\",\n        \"pub world W // c\\n{\\n    import Stdout;\\n}\\n\",\n        \"pub world W {\\n    import Stdout;\\n    export fn run();  // tail\\n    // end\\n}\\n\",\n        \"test \\\"t\\\" {\\n    /// d\\n    fn g() {}\\n    g();\\n}\\n\",\n        \"trait T {\\n    /// a\\n    fn a(&self);\\n    /// b\\n    fn b(&self);\\n}\\n\",\n        \"/// a\\n#[attr]\\n/// b\\nfn f() {}\\n\",\n        \"fn f(\\n    /// p\\n    a: i32,\\n) {}\\n\",\n        \"flags F {\\n    /// a\\n    A,\\n    B,\\n}\\n\",\n        \"fn f() {}\\n/// orphan at end\\n\",\n        \"/// only doc\\n\",\n        \"//! only module doc\\n\",\n        \"struct S {\\n    a: i32, /// trailing doc\\n    b: i32,\\n}\\n\",\n        \"global A: i32 = 1;\\n\\n\\n\\n// c\\nglobal B: i32 = 2;\\n\",\n        \"fn f() {\\n    let x = match 1 {\\n        // c\\n        1 => 2,\\n        _ => 3,\\n    };\\n}\\n\",\n        \"interface I {\\n    /// a\\n    fn a();\\n}\\n\",\n        \"impl S {\\n    type X = i32;\\n    fn a() {}\\n}\\n\",\n        \"fn f() {\\n    if true {\\n        let a = 1;\\n    }\\n    // after\\n    let b = 2;\\n}\\n\",\n    ] {\n        show(s);\n    }\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "test",
+            "-p",
+            "wado-compiler",
+            "--test",
+            "zz_probe",
+            "--",
+            "--nocapture"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 101\n<stderr>\nerror: no test target named `zz_probe` in `wado-compiler` package\n</stderr>\n<stdout>\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "\\[\\[test\\]\\]|autotests|name = \"format\"",
+          "path": "wado-compiler/Cargo.toml",
+          "output_mode": "content",
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "format",
+          "path": "wado-compiler/Cargo.toml",
+          "output_mode": "content",
+          "-B": 3,
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/Cargo.toml"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "name = \"format\"",
+          "path": "wado-compiler/tests/Cargo.toml",
+          "output_mode": "content",
+          "-B": 2,
+          "-A": 3
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/tests/Cargo.toml"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/Cargo.toml",
+          "content": "[package]\nname = \"wado-compiler-tests\"\nversion = { workspace = true }\nedition = \"2024\"\ndescription = \"Integration tests for wado-compiler\"\nlicense = { workspace = true }\npublish = false\n\n# A package of its own so that `wado-compiler`'s unit tests stop waiting for\n# `wado-host` and `wado-lsp`, which depend on the compiler: a test binary links\n# only after every dependency's full build.\n[lib]\npath = \"common.rs\"\ntest = false\ndoctest = false\n\n[[test]]\nname = \"e2e\"\npath = \"e2e.rs\"\n\n[[test]]\nname = \"emi\"\npath = \"emi.rs\"\n\n[[test]]\nname = \"format\"\npath = \"format.rs\"\n\n[[test]]\nname = \"zz_probe\"\npath = \"zz_probe.rs\"\n\n[[test]]\nname = \"integration\"\npath = \"integration/main.rs\"\n\n[dependencies]\nwado-compiler = { path = \"..\" }\nwado-host = { path = \"../../wado-host\" }\nwado-lsp = { path = \"../../wado-lsp\" }\nanyhow = { workspace = true }\nbytes = { workspace = true }\nfutures = { workspace = true }\nhttp = { workspace = true }\nhttp-body-util = { workspace = true }\nindexmap = { workspace = true }\nserde = { workspace = true }\nserde_json = { workspace = true }\ntokio = { workspace = true }\nwasmtime = { workspace = true }\nwasmtime-wasi = { workspace = true }\nwasmtime-wasi-http = { workspace = true }\nwasmtime-wasi-tls = { workspace = true }\n\n[dev-dependencies]\nwado-wasm-embed = { path = \"../../wado-wasm-embed\" }\ncranelift-entity = { workspace = true }\ndatatest-mini = { workspace = true }\nrand = { workspace = true }\n# Unused by name: `datatest-mini` reaches `regex` for the host alone, and the\n# test build reaches it for the program too, through `wado-cli`. Naming it here\n# compiles it alike in both, so the test build reuses the e2e build's units;\n# `mise run check-unit-graph` holds them to it.\nregex = { workspace = true }\nsha2 = { workspace = true }\ntempfile = { workspace = true }\nwasmparser = { workspace = true }\nwasmprinter = { workspace = true }\nwasm-compose = { workspace = true }\nwat = { workspace = true }\nwit-component = { workspace = true }\nwit-parser = { workspace = true }\nzlib-rs = { workspace = true }\n\n[lints]\nworkspace = true\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "test",
+            "-p",
+            "wado-compiler-tests",
+            "--test",
+            "zz_probe",
+            "--",
+            "--nocapture"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling proc-macro2 v1.0.107\n   Compiling unicode-ident v1.0.27\n   Compiling quote v1.0.47\n   Compiling serde_core v1.0.229\n   Compiling foldhash v0.2.0\n   Compiling libc v0.2.191\n   Compiling equivalent v1.0.3\n   Compiling serde v1.0.229\n   Compiling log v0.4.35\n   Compiling syn v3.0.9\n   Compiling cfg-if v1.0.5\n   Compiling anyhow v1.0.104\n   Compiling jobserver v0.1.35\n   Compiling hashbrown v0.17.1\n   Compiling find-msvc-tools v0.1.15\n   Compiling shlex v2.0.1\n   Compiling cc v1.11.0\n   Compiling indexmap v2.14.2\n   Compiling libm v0.2.16\n   Compiling memchr v2.8.3\n   Compiling bitflags v2.13.2\n   Compiling version_check v0.9.5\n   Compiling itoa v1.0.18\n   Compiling once_cell v1.21.4\n   Compiling semver v1.0.28\n   Compiling leb128fmt v0.1.0\n   Compiling typenum v1.20.1\n   Compiling wasmtime-internal-core v50.0.1\n   Compiling syn v2.0.119\n   Compiling allocator-api2 v0.2.21\n   Compiling pin-project-lite v0.2.17\n   Compiling synstructure v0.14.0\n   Compiling futures-core v0.3.34\n   Compiling fnv v1.0.7\n   Compiling zmij v1.0.23\n   Compiling thiserror v2.0.21\n   Compiling heck v0.5.0\n   Compiling bytes v1.12.1\n   Compiling futures-sink v0.3.34\n   Compiling serde_json v1.0.154\n   Compiling stable_deref_trait v1.2.1\n   Compiling cranelift-srcgen v0.137.1\n   Compiling target-lexicon v0.13.5\n   Compiling cranelift-assembler-x64-meta v0.137.1\n   Compiling bumpalo v3.20.3\n   Compiling generic-array v0.14.7\n   Compiling slab v0.4.12\n   Compiling rustc-hash v2.1.3\n   Compiling futures-channel v0.3.34\n   Compiling zerocopy v0.8.63\n   Compiling rustversion v1.0.23\n   Compiling ahash v0.8.12\n   Compiling thiserror v1.0.69\n   Compiling futures-task v0.3.34\n   Compiling hashbrown v0.16.1\n   Compiling id-arena v2.3.0\n   Compiling futures-io v0.3.34\n   Compiling cranelift-isle v0.137.1\n   Compiling gimli v0.33.0\n   Compiling cmake v0.1.58\n   Compiling errno v0.3.14\n   Compiling crossbeam-utils v0.8.23\n   Compiling pkg-config v0.3.34\n   Compiling dunce v1.0.5\n   Compiling cranelift-codegen-shared v0.137.1\n   Compiling crc32fast v1.5.4\n   Compiling fs_extra v1.3.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling encoding_rs v0.8.44\n   Compiling aws-lc-sys v0.47.0\n   Compiling cranelift-assembler-x64 v0.137.1\n   Compiling serde_derive v1.0.229\n   Compiling thiserror-impl v2.0.21\n   Compiling zerofrom-derive v0.1.8\n   Compiling yoke-derive v0.8.4\n   Compiling pulley-macros v50.0.1\n   Compiling smallvec v1.16.4\n   Compiling wasmparser v0.261.0\n   Compiling cranelift-bitset v0.137.1\n   Compiling cranelift-entity v0.137.1\n   Compiling zerovec-derive v0.11.7\n   Compiling zerofrom v0.1.8\n   Compiling yoke v0.8.4\n   Compiling displaydoc v0.2.7\n   Compiling wasm-encoder v0.261.0\n   Compiling zerovec v0.11.9\n   Compiling futures-macro v0.3.34\n   Compiling wasmtime-internal-versioned-export-macros v50.0.1\n   Compiling pulley-interpreter v50.0.1\n   Compiling futures-util v0.3.34\n   Compiling cobs v0.3.0\n   Compiling thiserror-impl v1.0.69\n   Compiling postcard v1.1.3\n   Compiling cranelift-codegen-meta v0.137.1\n   Compiling cranelift-bforest v0.137.1\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.4\n   Compiling rustix v1.1.6\n   Compiling crossbeam-epoch v0.9.21\n   Compiling tokio v1.54.1\n   Compiling digest v0.10.7\n   Compiling tinystr v0.8.5\n   Compiling hashbrown v0.14.5\n   Compiling cranelift-codegen v0.137.1\n   Compiling utf_types v1.0.0\n   Compiling litemap v0.8.3\n   Compiling multiversion_no_op v1.0.0\n   Compiling cpufeatures v0.2.17\n   Compiling zeroize v1.9.1\n   Compiling scopeguard v1.2.0\n   Compiling cpp_demangle v0.5.1\n   Compiling simdutf8 v0.1.5\n   Compiling arbitrary v1.5.0\n   Compiling crossbeam-deque v0.8.8\n   Compiling linux-raw-sys v0.12.1\n   Compiling core_detect v1.0.0\n   Compiling writeable v0.6.4\n   Compiling icu_locale_core v2.4.0\n   Compiling cranelift-control v0.137.1\n   Compiling sha2 v0.10.9\n   Compiling utf8_iter v1.1.0\n   Compiling object v0.40.0\n   Compiling hashlink v0.8.4\n   Compiling potential_utf v0.1.6\n   Compiling zerotrie v0.2.5\n   Compiling regalloc2 v0.15.2\n   Compiling tracing-attributes v0.1.31\n   Compiling ring v0.17.14\n   Compiling tracing-core v0.1.36\n   Compiling unicode-width v0.2.3\n   Compiling termcolor v1.4.1\n   Compiling either v1.19.0\n   Compiling rayon-core v1.13.0\n   Compiling arraydeque v0.5.1\n   Compiling icu_properties_data v2.4.0\n   Compiling aws-lc-rs v1.19.0\n   Compiling wasmtime-internal-component-util v50.0.1\n   Compiling icu_normalizer_data v2.4.0\n   Compiling yaml-rust2 v0.8.1\n   Compiling wasmprinter v0.261.0\n   Compiling wast v261.0.0\n   Compiling tracing v0.1.44\n   Compiling icu_provider v2.4.0\n   Compiling icu_collections v2.4.0\n   Compiling rustls-pki-types v1.15.1\n   Compiling wit-parser v0.261.0\n   Compiling fixedbitset v0.4.2\n   Compiling getrandom v0.4.3\n   Compiling rand_core v0.10.1\n   Compiling rustc-demangle v0.1.28\n   Compiling wasmtime-environ v50.0.1\n   Compiling petgraph v0.6.5\n   Compiling wasm-metadata v0.261.0\n   Compiling wat v1.261.0\n   Compiling serde_yaml2 v0.1.3\n   Compiling http v1.5.0\n   Compiling ittapi-sys v0.4.0\n   Compiling getrandom v0.2.17\n   Compiling percent-encoding v2.3.2\n   Compiling untrusted v0.9.0\n   Compiling cpufeatures v0.3.1\n   Compiling wasmtime-internal-unwinder v50.0.1\n   Compiling icu_properties v2.4.0\n   Compiling icu_normalizer v2.4.0\n   Compiling wasm-compose v0.261.0\n   Compiling rayon v1.12.0\n   Compiling wit-component v0.261.0\n   Compiling futures-executor v0.3.34\n   Compiling wasmtime-internal-fiber v50.0.1\n   Compiling wasmtime-internal-jit-debug v50.0.1\n   Compiling leb128 v0.2.7\n   Compiling rustls v0.23.46\n   Compiling uuid v1.29.0\n   Compiling wasmtime-internal-component-macro v50.0.1\n   Compiling wasmtime-internal-cranelift v50.0.1\n   Compiling debugid v0.8.0\n   Compiling wast v35.0.2\n   Compiling futures v0.3.34\n   Compiling wasmtime-internal-wit-bindgen v50.0.1\n   Compiling rustls-webpki v0.103.16\n   Compiling idna_adapter v1.2.2\n   Compiling http-body v1.1.0\n   Compiling cranelift-frontend v0.137.1\n   Compiling cranelift-native v0.137.1\n   Compiling itertools v0.14.0\n   Compiling wasmtime v50.0.1\n   Compiling hybrid-array v0.4.15\n   Compiling httparse v1.10.1\n   Compiling subtle v2.6.1\n   Compiling fastrand v2.5.0\n   Compiling tempfile v3.27.0\n   Compiling ittapi v0.4.0\n   Compiling idna v1.1.0\n   Compiling witx v0.9.1\n   Compiling fxprof-processed-profile v0.8.1\n   Compiling form_urlencoded v1.2.2\n   Compiling memfd v0.6.6\n   Compiling tokio-util v0.7.20\n   Compiling wasmtime-internal-jit-icache-coherence v50.0.1\n   Compiling async-trait v0.1.92\n   Compiling addr2line v0.26.1\n   Compiling try-lock v0.2.5\n   Compiling wiggle-macro v50.0.1\n   Compiling atomic-waker v1.1.2\n   Compiling h2 v0.4.20\n   Compiling want v0.3.2\n   Compiling url v2.5.8\n   Compiling wiggle-generate v50.0.1\n   Compiling crypto-common v0.2.2\n   Compiling block-buffer v0.12.1\n   Compiling ref-cast v1.0.27\n   Compiling httpdate v1.0.3\n   Compiling tower-service v0.3.3\n   Compiling hyper v1.12.0\n   Compiling digest v0.11.3\n   Compiling tokio-rustls v0.26.6\n   Compiling chacha20 v0.10.2\n   Compiling ref-cast-impl v1.0.27\n   Compiling winnow v1.0.5\n   Compiling tinyvec v1.13.3\n   Compiling unicode-normalization v0.1.26\n   Compiling toml_parser v1.1.5+spec-1.1.0\n   Compiling rand v0.10.3\n   Compiling sha2 v0.11.1\n   Compiling rustix-linux-procfs v0.1.1\n   Compiling version-ranges v0.1.3\n   Compiling sync_wrapper v1.0.2\n   Compiling priority-queue v2.7.0\n   Compiling toml_datetime v1.1.2+spec-1.1.0\n   Compiling serde_spanned v1.1.2\n   Compiling openssl-probe v0.2.2\n   Compiling ipnet v2.12.2\n   Compiling toml_writer v1.2.0+spec-1.1.0\n   Compiling borrow-or-share v0.2.4\n   Compiling regex-syntax v0.8.11\n   Compiling wiggle v50.0.1\n   Compiling wasmtime-wasi-io v50.0.1\n   Compiling tower-layer v0.3.3\n   Compiling base64 v0.23.1\n   Compiling hyper-util v0.1.21\n   Compiling tower v0.5.3\n   Compiling wasmtime-wasi v50.0.1\n   Compiling fluent-uri v0.4.1\n   Compiling toml v1.2.0+spec-1.1.0\n   Compiling rustls-native-certs v0.8.5\n   Compiling pubgrub v0.4.0\n   Compiling http-body-util v0.1.5\n   Compiling wit-encoder v0.261.0\n   Compiling webpki-roots v1.0.11\n   Compiling wado-wasm-embed v0.0.39 (/home/runner/work/wado/wado/wado-wasm-embed)\n   Compiling spdx v0.13.6\n   Compiling glob v0.3.4\n   Compiling wado-manifest v0.0.39 (/home/runner/work/wado/wado/wado-manifest)\n   Compiling wado-compiler v0.0.39 (/home/runner/work/wado/wado/wado-compiler)\n   Compiling rustls-platform-verifier v0.7.1\n   Compiling tower-http v0.6.11\n   Compiling hyper-rustls v0.27.10\n   Compiling aho-corasick v1.1.5\n   Compiling regex-automata v0.4.18\n   Compiling reqwest v0.13.5\n   Compiling wasmtime-wasi-tls v50.0.1\n   Compiling wasmtime-wasi-http v50.0.1\n   Compiling lexopt v0.3.2\n   Compiling zlib-rs v0.6.8\n   Compiling iana-time-zone v0.1.65\n   Compiling regex v1.13.1\n   Compiling datatest-mini v0.4.0\n   Compiling wado-lsp v0.0.39 (/home/runner/work/wado/wado/wado-lsp)\n   Compiling wado-host v0.0.39 (/home/runner/work/wado/wado/wado-host)\n   Compiling wado-compiler-tests v0.0.39 (/home/runner/work/wado/wado/wado-compiler/tests)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 10m 22s\n     Running zz_probe.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/69a084f8968a68c1/out/zz_probe-69a084f8968a68c1)\n</stderr>\n<stdout>\n\nrunning 1 test\n=== SRC\nuse { x } from \"./x.wado\";\n/// d\nfn f() {}\n--- OUT (idempotent=true)\nuse { x } from \"./x.wado\";\n\n/// d\nfn f() {\n}\n\n=== SRC\nstruct S {\n    a: i32,\n    /// d\n    #[wire(positional)]\n    b: i32,\n}\n--- OUT (idempotent=true)\nstruct S {\n    a: i32,\n    /// d\n    #[wire(positional)]\n    b: i32,\n}\n\n=== SRC\nimpl S {\n    fn a() {}\n    /// d\n    #[inline]\n    fn b() {}\n}\n--- OUT (idempotent=true)\nimpl S {\n    fn a() {\n    }\n\n    /// d\n    #[inline]\n    fn b() {\n    }\n}\n\n=== SRC\nenum E {\n    A,\n    /// d\n\n    B,\n}\n--- OUT (idempotent=true)\nenum E {\n    A,\n    /// d\n    B,\n}\n\n=== SRC\n//! M\n#![no_prelude]\nfn f() {}\n--- OUT (idempotent=true)\n#![no_prelude]\n//! M\n\nfn f() {\n}\n\n=== SRC\n#![no_prelude]\n//! M\n\n/// D\nfn f() {}\n--- OUT (idempotent=true)\n#![no_prelude]\n//! M\n\n/// D\nfn f() {\n}\n\n=== SRC\nfn f() -> String {\n    return `${ {\n        /// Local.\n        struct L { v: i32 }\n        1\n    } }`;\n}\n--- ERR Parser { message: \"implicit struct literal requires field syntax: { field: value }\", line: 2, column: 16, filename: None, is_todo_module: false }\n=== SRC\nvariant V {\n    /// a\n    A(i32),\n    /// b\n\n    B,\n}\n--- OUT (idempotent=true)\nvariant V {\n    /// a\n    A(i32),\n    /// b\n    B,\n}\n\n=== SRC\nimpl S {\n    /// c\n    pub const X: i32 = 1;\n    fn a() {}\n}\n--- OUT (idempotent=true)\nimpl S {\n    /// c\n    pub const X: i32 = 1;\n\n    fn a() {\n    }\n}\n\n=== SRC\npub world W // c\n{\n    import Stdout;\n}\n--- OUT (idempotent=true)\npub world W\n    // c\n{\n    import Stdout;\n}\n\n=== SRC\npub world W {\n    import Stdout;\n    export fn run();  // tail\n    // end\n}\n--- OUT (idempotent=true)\npub world W {\n    import Stdout;\n    export fn run();  // tail\n    // end\n}\n\n=== SRC\ntest \"t\" {\n    /// d\n    fn g() {}\n    g();\n}\n--- ERR Parser { message: \"expected `}`\", line: 3, column: 5, filename: None, is_todo_module: false }\n=== SRC\ntrait T {\n    /// a\n    fn a(&self);\n    /// b\n    fn b(&self);\n}\n--- OUT (idempotent=true)\ntrait T {\n    /// a\n    fn a(&self);\n    /// b\n    fn b(&self);\n}\n\n=== SRC\n/// a\n#[attr]\n/// b\nfn f() {}\n--- OUT (idempotent=true)\n/// a\n#[attr]\n// b\nfn f() {\n}\n\n=== SRC\nfn f(\n    /// p\n    a: i32,\n) {}\n--- OUT (idempotent=true)\nfn f(\n    // p\n    a: i32,\n) {\n}\n\n=== SRC\nflags F {\n    /// a\n    A,\n    B,\n}\n--- OUT (idempotent=true)\nflags F {\n    /// a\n    A,\n    B,\n}\n\n=== SRC\nfn f() {}\n/// orphan at end\n--- OUT (idempotent=true)\nfn f() {\n}\n\n// orphan at end\n\n=== SRC\n/// only doc\n--- OUT (idempotent=true)\n// only doc\n\n=== SRC\n//! only module doc\n--- OUT (idempotent=true)\n//! only module doc\n\n=== SRC\nstruct S {\n    a: i32, /// trailing doc\n    b: i32,\n}\n--- OUT (idempotent=true)\nstruct S {\n    a: i32,  // trailing doc\n    b: i32,\n}\n\n=== SRC\nglobal A: i32 = 1;\n\n\n\n// c\nglobal B: i32 = 2;\n--- OUT (idempotent=true)\nglobal A: i32 = 1;\n\n// c\n\nglobal B: i32 = 2;\n\n=== SRC\nfn f() {\n    let x = match 1 {\n        // c\n        1 => 2,\n        _ => 3,\n    };\n}\n--- OUT (idempotent=true)\nfn f() {\n    let x = match 1 {\n        // c\n        1 => 2,\n        _ => 3,\n    };\n}\n\n=== SRC\ninterface I {\n    /// a\n    fn a();\n}\n--- OUT (idempotent=true)\ninterface I {\n    /// a\n    fn a();\n}\n\n=== SRC\nimpl S {\n    type X = i32;\n    fn a() {}\n}\n--- OUT (idempotent=true)\nimpl S {\n    type X = i32;\n\n    fn a() {\n    }\n}\n\n=== SRC\nfn f() {\n    if true {\n        let a = 1;\n    }\n    // after\n    let b = 2;\n}\n--- OUT (idempotent=true)\nfn f() {\n    if true {\n        let a = 1;\n    }\n    // after\n    let b = 2;\n}\n\ntest probe ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n</stdout>"
+      },
+      {
+        "name": "Read",
+        "input": {
+          "file_path": "wado-compiler/src/lexer.rs",
+          "offset": 950,
+          "limit": 35
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/zz_probe.rs",
+          "content": "fn show(src: &str) {\n    let f = wado_compiler::format(src);\n    match f {\n        Ok(f) => {\n            let f2 = wado_compiler::format(&f).map_err(|e| format!(\"{e:?}\"));\n            let idem = f2.as_deref() == Ok(f.as_str());\n            println!(\"=== SRC\\n{src}--- OUT (idempotent={idem})\\n{f}\");\n            if !idem {\n                println!(\"--- OUT2\\n{}\", f2.unwrap_or_default());\n            }\n        }\n        Err(e) => println!(\"=== SRC\\n{src}--- ERR {e:?}\"),\n    }\n}\n\n#[test]\nfn probe() {\n    for s in [\n        \"pub world W { // head\\n    import Stdout;\\n}\\n\",\n        \"pub world W {\\n    import Stdout; // a\\n    // between\\n    import Stderr;\\n}\\n\",\n        \"fn f() -> String {\\n    return `${(|| {\\n        /// Local.\\n        struct L {\\n            v: i32,\\n        }\\n        return 1;\\n    })()}`;\\n}\\n\",\n        \"//! M\\n#[synopsis]\\ntest {\\n}\\n\",\n        \"fn f() {\\n    ///! x\\n\\n    let a = 1;\\n}\\n\",\n        \"struct S {\\n    a: i32,\\n    // c\\n    /// d\\n    b: i32,\\n}\\n\",\n        \"/// d\\n// c\\n\\nfn f();\\n\",\n        \"fn g() {\\n    let v = [\\n        /// in list\\n        1,\\n    ];\\n}\\n\",\n        \"impl S {\\n    fn a() {}\\n    // note\\n    fn b() {}\\n}\\n\",\n        \"fn f() {\\n    // c1\\n\\n    // c2\\n    let a = 1;\\n}\\n\",\n    ] {\n        show(s);\n    }\n}\n"
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Run",
+        "input": {
+          "args": [
+            "test",
+            "-p",
+            "wado-compiler-tests",
+            "--test",
+            "zz_probe",
+            "--",
+            "--nocapture"
+          ],
+          "timeout": 1800
+        },
+        "is_error": false,
+        "output": "exit code 0\n<stderr>\n   Compiling wado-compiler-tests v0.0.39 (/home/runner/work/wado/wado/wado-compiler/tests)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s\n     Running zz_probe.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/69a084f8968a68c1/out/zz_probe-69a084f8968a68c1)\n</stderr>\n<stdout>\n\nrunning 1 test\n=== SRC\npub world W { // head\n    import Stdout;\n}\n--- OUT (idempotent=true)\npub world W {\n    // head\n\n    import Stdout;\n}\n\n=== SRC\npub world W {\n    import Stdout; // a\n    // between\n    import Stderr;\n}\n--- OUT (idempotent=true)\npub world W {\n    import Stdout;  // a\n\n    // between\n\n    import Stderr;\n}\n\n=== SRC\nfn f() -> String {\n    return `${(|| {\n        /// Local.\n        struct L {\n            v: i32,\n        }\n        return 1;\n    })()}`;\n}\n--- OUT (idempotent=true)\nfn f() -> String {\n    return `${(|| {\n        /// Local.\n        struct L {\n            v: i32,\n        }\n\n        return 1;\n    })()}`;\n}\n\n=== SRC\n//! M\n#[synopsis]\ntest {\n}\n--- OUT (idempotent=true)\n//! M\n\n#[synopsis]\ntest {\n}\n\n=== SRC\nfn f() {\n    ///! x\n\n    let a = 1;\n}\n--- OUT (idempotent=true)\nfn f() {\n    ///! x\n    let a = 1;\n}\n\n=== SRC\nstruct S {\n    a: i32,\n    // c\n    /// d\n    b: i32,\n}\n--- OUT (idempotent=true)\nstruct S {\n    a: i32,\n\n    // c\n\n    /// d\n    b: i32,\n}\n\n=== SRC\n/// d\n// c\n\nfn f();\n--- OUT (idempotent=true)\n// d\n// c\n\nfn f();\n\n=== SRC\nfn g() {\n    let v = [\n        /// in list\n        1,\n    ];\n}\n--- OUT (idempotent=true)\nfn g() {\n    let v = [\n        // in list\n        1,\n    ];\n}\n\n=== SRC\nimpl S {\n    fn a() {}\n    // note\n    fn b() {}\n}\n--- OUT (idempotent=true)\nimpl S {\n    fn a() {\n    }\n\n    // note\n\n    fn b() {\n    }\n}\n\n=== SRC\nfn f() {\n    // c1\n\n    // c2\n    let a = 1;\n}\n--- OUT (idempotent=true)\nfn f() {\n    // c1\n\n    // c2\n    let a = 1;\n}\n\ntest probe ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n</stdout>"
+      },
+      {
+        "name": "Grep",
+        "input": {
+          "pattern": "fn with_braced_body",
+          "path": "wado-compiler/src/unparse.rs",
+          "output_mode": "content",
+          "-A": 40
+        },
+        "is_error": false,
+        "output": null
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "wado-compiler/tests/Cargo.toml",
+          "content": "[package]\nname = \"wado-compiler-tests\"\nversion = { workspace = true }\nedition = \"2024\"\ndescription = \"Integration tests for wado-compiler\"\nlicense = { workspace = true }\npublish = false\n\n# A package of its own so that `wado-compiler`'s unit tests stop waiting for\n# `wado-host` and `wado-lsp`, which depend on the compiler: a test binary links\n# only after every dependency's full build.\n[lib]\npath = \"common.rs\"\ntest = false\ndoctest = false\n\n[[test]]\nname = \"e2e\"\npath = \"e2e.rs\"\n\n[[test]]\nname = \"emi\"\npath = \"emi.rs\"\n\n[[test]]\nname = \"format\"\npath = \"format.rs\"\n\n[[test]]\nname = \"integration\"\npath = \"integration/main.rs\"\n\n[dependencies]\nwado-compiler = { path = \"..\" }\nwado-host = { path = \"../../wado-host\" }\nwado-lsp = { path = \"../../wado-lsp\" }\nanyhow = { workspace = true }\nbytes = { workspace = true }\nfutures = { workspace = true }\nhttp = { workspace = true }\nhttp-body-util = { workspace = true }\nindexmap = { workspace = true }\nserde = { workspace = true }\nserde_json = { workspace = true }\ntokio = { workspace = true }\nwasmtime = { workspace = true }\nwasmtime-wasi = { workspace = true }\nwasmtime-wasi-http = { workspace = true }\nwasmtime-wasi-tls = { workspace = true }\n\n[dev-dependencies]\nwado-wasm-embed = { path = \"../../wado-wasm-embed\" }\ncranelift-entity = { workspace = true }\ndatatest-mini = { workspace = true }\nrand = { workspace = true }\n# Unused by name: `datatest-mini` reaches `regex` for the host alone, and the\n# test build reaches it for the program too, through `wado-cli`. Naming it here\n# compiles it alike in both, so the test build reuses the e2e build's units;\n# `mise run check-unit-graph` holds them to it.\nregex = { workspace = true }\nsha2 = { workspace = true }\ntempfile = { workspace = true }\nwasmparser = { workspace = true }\nwasmprinter = { workspace = true }\nwasm-compose = { workspace = true }\nwat = { workspace = true }\nwit-component = { workspace = true }\nwit-parser = { workspace = true }\nzlib-rs = { workspace = true }\n\n[lints]\nworkspace = true\n"
+        },
+        "is_error": false,
+        "output": null
+      }
+    ],
+    "usage": {
+      "input_tokens": 44,
+      "output_tokens": 23256,
+      "cache_creation_input_tokens": 547073,
+      "cache_read_input_tokens": 4923982,
+      "long_prompts": {
+        "input_tokens": 44,
+        "output_tokens": 23256,
+        "cache_creation_input_tokens": 547073,
+        "cache_read_input_tokens": 4923982,
+        "long_prompts": null
+      }
+    },
+    "requests": [
+      {
+        "started": 0.000001352,
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 1600,
+          "cache_creation_input_tokens": 240868,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 25.278363025,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 83,
+          "cache_creation_input_tokens": 2011,
+          "cache_read_input_tokens": 240868,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 27.542593429,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 307,
+          "cache_creation_input_tokens": 1443,
+          "cache_read_input_tokens": 242879,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 31.765044029,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 607,
+          "cache_creation_input_tokens": 1423,
+          "cache_read_input_tokens": 244322,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 39.277417189,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 4984,
+          "cache_creation_input_tokens": 1929,
+          "cache_read_input_tokens": 245745,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 93.637171152,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2248,
+          "cache_creation_input_tokens": 5545,
+          "cache_read_input_tokens": 247674,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 119.115651774,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 206,
+          "cache_creation_input_tokens": 2377,
+          "cache_read_input_tokens": 253219,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 122.671730658,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 147,
+          "cache_creation_input_tokens": 795,
+          "cache_read_input_tokens": 255596,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 125.669772667,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 105,
+          "cache_creation_input_tokens": 1175,
+          "cache_read_input_tokens": 256391,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 129.022066118,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 3459,
+          "cache_creation_input_tokens": 764,
+          "cache_read_input_tokens": 257566,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 167.247289651,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 100,
+          "cache_creation_input_tokens": 3486,
+          "cache_read_input_tokens": 258330,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 169.871552496,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 185,
+          "cache_creation_input_tokens": 164,
+          "cache_read_input_tokens": 261816,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 173.553403701,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 151,
+          "cache_creation_input_tokens": 221,
+          "cache_read_input_tokens": 261980,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 176.28520629,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 61,
+          "cache_creation_input_tokens": 160,
+          "cache_read_input_tokens": 262201,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 178.289400911,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 219,
+          "cache_creation_input_tokens": 812,
+          "cache_read_input_tokens": 262361,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 181.273737574,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1161,
+          "cache_creation_input_tokens": 1371,
+          "cache_read_input_tokens": 263173,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 812.923743051,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2730,
+          "cache_creation_input_tokens": 272685,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 849.880537559,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 2892,
+          "cache_creation_input_tokens": 3244,
+          "cache_read_input_tokens": 272685,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 880.006754341,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 704,
+          "cache_creation_input_tokens": 3959,
+          "cache_read_input_tokens": 275929,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 889.037180705,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 1144,
+          "cache_creation_input_tokens": 1471,
+          "cache_read_input_tokens": 279888,
+          "long_prompts": null
+        }
+      },
+      {
+        "started": 899.522867289,
+        "usage": {
+          "input_tokens": 2,
+          "output_tokens": 163,
+          "cache_creation_input_tokens": 1170,
+          "cache_read_input_tokens": 281359,
+          "long_prompts": null
+        }
+      }
+    ],
+    "error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
