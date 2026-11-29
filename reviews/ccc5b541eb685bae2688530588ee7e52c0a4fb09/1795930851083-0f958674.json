@@ -1,0 +1,240 @@
+{
+  "base": "93f345fef839c778455856c345fddf3d24d56cc4",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": "11 of 11 searches failed, the first with: HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbe28A7ZeFpoov7jjB\"}",
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbe28A7ZeFpoov7jjB\"}",
+        "focus": "batch 1: wado-compiler/src/optimize/sroa_variant_return.rs:2000 fn destructure_stored, wado-compiler/src/optimize/sroa_variant_return.rs:695 fn rebuild_variant, wado-compiler/src/optimize/sroa_variant_return.rs:658 fn case_match, wado-compiler/lib/core/router.wado:334 fn insert, wado-compiler/src/optimize/sroa_variant_return.rs:1468 fn bound_call, wado-compiler/src/niri/trackability.rs:53 fn perform, wado-compiler/src/optimize/sroa_variant_return.rs:1391 fn built",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbeHFS8o5PEhysZNeX\"}",
+        "focus": "batch 2: wado-compiler/src/optimize/sroa_variant_return.rs:1336 fn value_scalarizable, wado-compiler/src/optimize/sroa_variant_return.rs:620 fn bind_in_place, wado-compiler/src/optimize/labeled_block_fusion.rs:2618 impl ExitSink for SlotExitChecker<'_>, wado-compiler/lib/core/router.wado:443 fn walk, wado-compiler/lib/core/router.wado:602 fn parse_pattern, wado-compiler/src/optimize/sroa_variant_return.rs:2000 fn destructure_stored, wado-compiler/lib/core/router.wado:225 struct ParamEdge",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbeX8nxn5qULr2A3oj\"}",
+        "focus": "batch 3: wado-compiler/src/optimize/sroa_variant_return.rs:695 fn rebuild_variant, wado-compiler/src/optimize/sroa_variant_return.rs:658 fn case_match, wado-compiler/lib/core/router.wado:334 fn insert, wado-compiler/src/optimize/sroa_variant_return.rs:1336 fn value_scalarizable, wado-compiler/src/optimize/sroa_variant_return.rs:1468 fn bound_call, wado-compiler/src/optimize/labeled_block_fusion.rs:2570 struct MergedExit, wado-compiler/src/optimize/sroa_variant_return.rs:612 struct Bound, wado-compiler/lib/core/router.wado:535 struct WildcardHit",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbenmZ52Tsbg9SPZnK\"}",
+        "focus": "batch 4: wado-compiler/src/optimize/sroa_variant_return.rs:620 fn bind_in_place, wado-compiler/src/optimize/labeled_block_fusion.rs:2618 impl ExitSink for SlotExitChecker<'_>, wado-compiler/lib/core/router.wado:443 fn walk, wado-compiler/lib/core/router.wado:602 fn parse_pattern, wado-compiler/src/optimize/labeled_block_fusion.rs:2744 fn scalarize_exit, wado-compiler/src/optimize/sroa_variant_return.rs:1410 fn is_stored_leaf, wado-compiler/lib/core/router.wado:397 fn insert_static, wado-compiler/src/optimize/labeled_block_fusion.rs:2780 fn scalarize_merge, wado-compiler/src/optimize/labeled_block_fusion.rs:2501 fn yields_merge, wado-compiler/lib/core/router.wado:371 fn param_state, wado-compiler/lib/core/router.wado:195 fn dispatch, wado-compiler/lib/core/router.wado:121 fn start",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbf3eX9sA4pKEHm9U4\"}",
+        "focus": "batch 5: wado-compiler/src/optimize/multi_value_return.rs:410 fn expr_returns_match, wado-compiler/lib/core/router.wado:421 fn match_walk, wado-compiler/src/optimize/sroa_variant_return.rs:588 fn rebox_call, wado-compiler/lib/core/router.wado:487 fn allowed_methods, wado-compiler/src/niri/frame.rs:534 fn exec_expr_stmt, wado-compiler/src/niri/frame.rs:160 fn is_selection, wado-compiler/src/optimize/labeled_block_fusion.rs:2578 struct SlotExitChecker, wado-compiler/tests/fixtures/opt_sroa_variant_return_stored_leaf.wado:28 fn fallback",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbfNzJujrtN1qyTm2c\"}",
+        "focus": "batch 6: wado-compiler/lib/core/router.wado:768 fn parse_scalar, wado-compiler/lib/core/router.wado:383 fn literal_state, wado-compiler/lib/core/router.wado:412 fn match_path, wado-compiler/lib/core/router.wado:549 fn wildcard, wado-compiler/src/optimize/multi_value_return.rs:379 , wado-compiler/src/optimize/sroa_variant_return.rs:1140 fn collect_and_validate, wado-compiler/lib/core/router.wado:269 struct Router, wado-compiler/lib/core/router_test.wado:313 test \"panic on empty pattern\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbfd7y3hMFkgiGRMZA\"}",
+        "focus": "batch 7: wado-compiler/lib/core/router.wado:230 struct DfaState, wado-compiler/lib/core/router.wado:756 fn active, wado-compiler/lib/core/router.wado:85 struct PathParams, wado-compiler/lib/core/router.wado:185 fn find, wado-compiler/lib/core/router.wado:592 fn strip_query, wado-compiler/src/optimize/labeled_block_fusion.rs:2336 fn plan_slot_temp_sroa, wado-compiler/src/optimize/sroa_variant_return.rs:1322 struct Returns, wado-compiler/lib/core/router.wado:106 fn get, wado-compiler/lib/core/router.wado:117 fn value, wado-compiler/lib/core/router.wado:203 fn slot, wado-compiler/lib/core/router.wado:211 fn add, wado-compiler/lib/core/router.wado:281 fn new, wado-compiler/lib/core/router.wado:392 fn add_state, wado-compiler/lib/core/router.wado:527 struct Matcher, wado-compiler/lib/core/router.wado:647 struct PathParamsDeserializer, wado-compiler/lib/core/router.wado:434 fn hit, wado-compiler/lib/core/router.wado:507 fn match_request, wado-compiler/lib/core/router.wado:544 fn param, wado-compiler/src/optimize/labeled_block_fusion.rs:2281 enum SlotSource",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbfsFkKK59UJUyLoVv\"}",
+        "focus": "batch 8: wado-compiler/src/optimize/sroa_variant_return.rs:1919 fn value, wado-compiler/src/optimize/labeled_block_fusion.rs:2663 fn perform_slot_temp_sroa, wado-compiler/lib/core/router.wado:713 fn deserialize_string, wado-compiler/src/optimize/sroa_variant_return.rs:1 , wado-compiler/src/optimize/sroa_variant_return.rs:1891 struct ReturnRewrite, wado-compiler/lib/core/router.wado:170 struct MethodTable, wado-compiler/lib/core/router.wado:177 fn new, wado-compiler/lib/core/router.wado:181 fn is_empty, wado-compiler/lib/core/router.wado:252 fn new_state, wado-compiler/lib/core/router.wado:290 fn route, wado-compiler/lib/core/router.wado:326 fn any, wado-compiler/lib/core/router_test.wado:21 test \"a path given as a view or a reference\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbg9sV1U4JoDCMMNnp\"}",
+        "focus": "batch 9: wado-compiler/lib/core/router.wado:575 fn store_in, wado-compiler/lib/core/router.wado:730 fn begin_struct, wado-compiler/src/niri/trackability.rs:27 fn performed_exprs, wado-compiler/src/optimize/labeled_block_fusion.rs:2596 impl SlotExitChecker<'_>, wado-compiler/src/optimize/multi_value_return.rs:369 struct ExpectedShape, wado-compiler/src/optimize/multi_value_return.rs:405 fn expr_returns_match_operand, wado-compiler/src/optimize/multi_value_return.rs:475 fn block_tail_returns_match, wado-compiler/src/optimize/sroa_variant_return.rs:1855 fn rewrite_callees, wado-compiler/tests/fixtures/opt_sroa_variant_return_stored_leaf.wado:27 , wado-compiler/tests/fixtures/opt_sroa_variant_return_call_leaf.wado:19 , wado-compiler/tests/fixtures/opt_sroa_variant_return_call_leaf.wado:1 , wado-compiler/tests/fixtures/opt_sroa_variant_return_stored_leaf.wado:1 , wado-compiler/tests/fixtures/opt_sroa_variant_return_stored_leaf.wado:35 test \"a stored variant leaf beside a built one\", wado-compiler/lib/core/router_test.wado:238 test \"many static routes, and many literal edges out of one state\", wado-compiler/tests/fixtures/opt_sroa_variant_return_call_leaf.wado:23 fn via_block, wado-compiler/tests/fixtures/opt_sroa_variant_return_call_leaf.wado:36 test, wado-compiler/tests/fixtures/opt_multi_value_return_labeled_block.wado:43 fn matches_key, wado-compiler/tests/fixtures/opt_multi_value_return_labeled_block.wado:53 fn find, wado-compiler/tests/fixtures/niri_ctfe_stmt_match_arm_reads_its_writes.wado:12 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbgPkmxFWt3uZsAHWM\"}",
+        "focus": "batch 10: wado-compiler/lib/core/router_test.wado:204 test \"shorthands all delegate to route\", wado-compiler/lib/core/router_test.wado:663 test \"a wildcard or terminal that lacks the method\", wado-compiler/lib/core/router_test.wado:8 test \"static routes\", wado-compiler/lib/core/router_test.wado:75 test \"a dead end falls back to the deepest wildcard on the way\", wado-compiler/lib/core/router_test.wado:131 test \"root pattern\", wado-compiler/lib/core/router_test.wado:649 test \"a path without a leading slash or with an empty segment\", wado-compiler/lib/core/router_test.wado:679 test \"re-registering a dynamic route\", wado-compiler/tests/fixtures/opt_multi_value_return_labeled_block.wado:68 fn run, wado-compiler/lib/core/router_test.wado:31 test \"param + literal sibling, literal wins\", wado-compiler/lib/core/router_test.wado:48 test \"no backtracking from literal dead-end\", wado-compiler/lib/core/router_test.wado:91 test \"a method miss falls back to a wildcard that takes the method\", wado-compiler/lib/core/router_test.wado:154 test \"405 vs 404 via allowed_methods\", wado-compiler/lib/core/router_test.wado:170 test \"any matches every method including Other\", wado-compiler/lib/core/router_test.wado:182 test \"specific wins over any at same pattern\", wado-compiler/lib/core/router_test.wado:221 test \"route() escape hatch for non-shorthand methods\", wado-compiler/lib/core/router_test.wado:280 test \"allowed_methods agrees with match_path\", wado-compiler/tests/fixtures/opt_multi_value_return_labeled_block.wado:63 fn lookup, wado-compiler/lib/core/router.wado:70 test \"re-registering a route replaces its handler in place\", wado-compiler/lib/core/router_test.wado:63 test \"a literal's method miss does not fall to a param sibling\", wado-compiler/lib/core/router_test.wado:146 test \"trailing slash differs from no slash\", wado-compiler/lib/core/router_test.wado:447 test \"deserialize a param type that asks for any\", wado-compiler/lib/core/router_test.wado:499 test \"deserialize empty params on static route\", wado-compiler/lib/core/router_test.wado:520 test \"deserialize bool and char params\", wado-compiler/lib/core/router_test.wado:535 test \"deserialize fails on a bool or char param it cannot parse\", wado-compiler/lib/core/router_test.wado:696 fn match_get, wado-compiler/lib/core/router.wado:60 test, wado-compiler/lib/core/router_test.wado:102 test \"wildcard catch-all\", wado-compiler/lib/core/router_test.wado:111 test \"wildcard with empty tail on trailing slash\", wado-compiler/lib/core/router_test.wado:120 test \"deep param chain\", wado-compiler/lib/core/router_test.wado:307 test \"panic on missing leading slash\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWgbgfNZfpmquHB7BdM4\"}",
+        "focus": "batch 11: wado-compiler/lib/core/router_test.wado:195 test \"any wildcard accepts custom methods\", wado-compiler/lib/core/router_test.wado:231 test \"last-write-wins\", wado-compiler/lib/core/router_test.wado:301 test \"generic over String handler\", wado-compiler/lib/core/router_test.wado:437 test \"deserialize a half param rounds its text once\", wado-compiler/lib/core/router_test.wado:461 test \"deserialize rejects a malformed any-shaped param\", wado-compiler/lib/core/router_test.wado:469 test \"deserialize params into struct\", wado-compiler/lib/core/router_test.wado:478 test \"deserialize multiple snake_case params\", wado-compiler/lib/core/router_test.wado:490 test \"deserialize string param\", wado-compiler/lib/core/router_test.wado:508 test \"deserialize fails on invalid integer\", wado-compiler/lib/core/router_test.wado:552 test \"params.get returns Option\", wado-compiler/lib/core/router_test.wado:561 test \"deserialize rejects nested struct field\", wado-compiler/lib/core/router_test.wado:570 test \"params index by name (IndexValue)\", wado-compiler/lib/core/router_test.wado:580 test \"indexing a missing param panics\", wado-compiler/lib/core/router_test.wado:598 test \"deserialize every numeric param type\", wado-compiler/lib/core/router_test.wado:606 test \"deserialize skips a param the struct does not name\", wado-compiler/lib/core/router_test.wado:631 test \"deserialize rejects compound param types\", wado-compiler/lib/core/router_test.wado:640 test \"deserialize rejects a scalar root\", wado-compiler/lib/core/router_test.wado:267 test \"allowed_methods lists a path's methods in registration order\", wado-compiler/lib/core/router_test.wado:319 test \"panic on wildcard not last\", wado-compiler/lib/core/router_test.wado:325 test \"panic on empty param name\", wado-compiler/lib/core/router_test.wado:331 test \"panic on empty wildcard name\", wado-compiler/lib/core/router_test.wado:337 test \"panic on trailing slash in pattern\", wado-compiler/lib/core/router_test.wado:343 test \"panic on doubled slash in pattern\", wado-compiler/lib/core/router_test.wado:349 test \"panic on conflicting param names at same node\", wado-compiler/lib/core/router_test.wado:356 test \"panic on a repeated param name\", wado-compiler/lib/core/router_test.wado:362 test \"panic on a wildcard named like a param\", wado-compiler/lib/core/router_test.wado:368 test \"panic on conflicting wildcard names at same node\", wado-compiler/lib/core/router_test.wado:712 test \"match a wasi:http request, ignoring its query and fragment\", wado-compiler/tests/fixtures/sroa_merge_struct_literals.wado:39 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      }
+    ],
+    "candidates": [],
+    "triage_error": null,
+    "reproductions": []
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
