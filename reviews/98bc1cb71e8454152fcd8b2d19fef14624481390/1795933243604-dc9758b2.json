@@ -1,0 +1,145 @@
+{
+  "base": "352b9deb71132a7453e8ffc15ae16d518aa79004",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": "6 of 6 searches failed, the first with: HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjdzSbxcg8HsvYnA85G\"}",
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjdzSbxcg8HsvYnA85G\"}",
+        "focus": "batch 1: wado-cli/src/exe.rs:51 impl Linker, wado-cli/src/exe.rs:114 fn component_object, wado-cli/src/exe.rs:1 , wado-host/src/exe.rs:1 , wado-runtime/src/lib.rs:1 , wado-runtime/Cargo.toml:1 , wado-runtime/src/lib.rs:63 fn run, wado-runtime/src/lib.rs:87 fn main, wado-cli/src/build.rs:175 fn parse_args, wado-host/src/exe.rs:32 fn runtime_triple, wado-host/src/runner.rs:580 fn run_loaded, wado-runtime/src/lib.rs:27 impl CustomCodeMemory for LinkedCode, wado-runtime/src/lib.rs:41 fn linked_component, wado-host/src/exe.rs:50 fn precompile_config, Cargo.lock:2894 , wado-cli/src/exe.rs:26 fn driver, wado-cli/src/exe.rs:44 struct Linker, wado-cli/src/exe.rs:41 const SHUTDOWN",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWje19X9rBVsFEdUUN9m\"}",
+        "focus": "batch 2: wado-cli/src/exe.rs:51 impl Linker, wado-cli/src/exe.rs:114 fn component_object, wado-cli/src/exe.rs:1 , wado-host/src/exe.rs:1 , wado-runtime/src/lib.rs:1 , wado-runtime/Cargo.toml:1 , wado-runtime/src/lib.rs:63 fn run, wado-runtime/src/lib.rs:87 fn main, wado-cli/src/build.rs:175 fn parse_args, wado-host/src/exe.rs:32 fn runtime_triple, wado-host/src/runner.rs:554 fn run, wado-cli/src/exe.rs:106 fn write_component_object, wado-runtime/src/lib.rs:55 fn arguments, wado-cli/src/build.rs:107 fn spec, Cargo.lock:851 , wado-runtime/src/lib.rs:32 fn publish_executable, wado-cli/src/lib.rs:23 mod exe, wado-host/src/lib.rs:7 mod exe",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWje1tvu6ogSbM5iU5pn\"}",
+        "focus": "batch 3: wado-cli/src/build.rs:377 fn run, wado-host/src/runner.rs:599 fn run_component, wado-host/src/tls_trust.rs:39 fn install_default_crypto_provider, wado-run-webgpu/Cargo.lock:795 , Cargo.toml:1 , wado-cli/src/build.rs:43 struct BuildOptions, wado-host/src/timezone.rs:55 fn local_offset_nanos, wado-runtime/src/lib.rs:36 fn unpublish_executable, Cargo.lock:157 , Cargo.lock:191 , wado-cli/src/exe.rs:37 const STARTUP, wado-cli/src/exe.rs:39 const LIBRARIES, wado-cli/src/build.rs:65 enum Opt",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWje2TuEFedZtENMRWYf\"}",
+        "focus": "batch 4: Cargo.lock:1913 , Cargo.toml:33 , wado-cli/src/build.rs:256 fn driver_kind, wado-run-webgpu/Cargo.lock:1958 , Cargo.lock:82 , Cargo.lock:625 , Cargo.lock:732 , Cargo.lock:1329 , Cargo.lock:1423 , Cargo.lock:1585 , Cargo.lock:1693 , Cargo.lock:1725 , Cargo.lock:2678 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWje31eXdLnHxQqiptJp\"}",
+        "focus": "batch 5: Cargo.lock:1829 , Cargo.lock:1976 , Cargo.lock:3414 , wado-cli/Cargo.toml:3 , wado-cli/src/build.rs:76 const ALL, wado-cli/src/build.rs:144 fn format_usage, wado-cli/src/oci.rs:1 , wado-cli/src/oci.rs:115 fn client, wado-host/src/runner.rs:1 , wado-host/src/tls_trust.rs:74 fn reqwest_client, wado-run-webgpu/Cargo.lock:61 , wado-run-webgpu/Cargo.lock:191 , wado-run-webgpu/Cargo.lock:563 , wado-run-webgpu/Cargo.lock:676 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWje3ZP2mePamwwzftPq\"}",
+        "focus": "batch 6: wado-run-webgpu/Cargo.lock:1443 , wado-run-webgpu/Cargo.lock:1743 , wado-run-webgpu/Cargo.lock:1775 , wado-run-webgpu/Cargo.lock:1873 , wado-run-webgpu/Cargo.lock:2021 , wado-run-webgpu/Cargo.lock:2370 , wado-run-webgpu/Cargo.lock:3196 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      }
+    ],
+    "candidates": [],
+    "triage_error": null,
+    "reproductions": []
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
