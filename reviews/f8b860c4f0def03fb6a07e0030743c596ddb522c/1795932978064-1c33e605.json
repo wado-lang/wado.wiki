@@ -1,0 +1,221 @@
+{
+  "base": "93f345fef839c778455856c345fddf3d24d56cc4",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": "10 of 10 searches failed, the first with: HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJM2Juj81hVXFXQs2h\"}",
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJM2Juj81hVXFXQs2h\"}",
+        "focus": "batch 1: wado-compiler/src/optimize/arm_scrutinee.rs:17 impl Rule for ArmScrutineeRule, wado-compiler/src/optimize/arm_scrutinee.rs:18 fn apply_expr, wado-compiler/src/optimize/arena_query.rs:1133 impl PureShape, wado-compiler/src/optimize/arm_scrutinee.rs:118 fn known_arms, wado-compiler/src/optimize/licm.rs:672 fn share_preheader_reads, wado-compiler/src/optimize/break_block_splice.rs:85 impl Retargets<'_>, wado-compiler/src/optimize/arm_scrutinee.rs:88 fn bound_value, wado-compiler/src/optimize/arena_query.rs:1087 fn is_hoistable_binop, wado-compiler/src/wir_optimize/reuse_loads.rs:43 enum Index",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJNPuU6et9WY9Vm7Y5\"}",
+        "focus": "batch 2: wado-compiler/src/optimize/break_block_splice.rs:44 fn plan, wado-compiler/src/optimize/arm_scrutinee.rs:1 , wado-compiler/src/optimize/break_block_splice.rs:1 , wado-compiler/src/optimize/break_block_splice.rs:12 impl Rule for BreakBlockSpliceRule, wado-compiler/src/optimize/arm_scrutinee.rs:17 impl Rule for ArmScrutineeRule, wado-compiler/src/optimize/arm_scrutinee.rs:18 fn apply_expr, wado-compiler/src/optimize/arena_query.rs:1133 impl PureShape, wado-compiler/src/wir_optimize/util.rs:160 fn may_write_arrays, wado-compiler/src/optimize.rs:10 mod arm_scrutinee",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJP9JWQtvT1guWGAJx\"}",
+        "focus": "batch 3: wado-compiler/src/optimize/arm_scrutinee.rs:118 fn known_arms, wado-compiler/src/optimize/licm.rs:672 fn share_preheader_reads, wado-compiler/src/optimize/break_block_splice.rs:85 impl Retargets<'_>, wado-compiler/src/optimize/break_block_splice.rs:44 fn plan, wado-compiler/src/optimize/arm_scrutinee.rs:1 , wado-compiler/src/optimize/break_block_splice.rs:1 , wado-compiler/src/optimize/break_block_splice.rs:12 impl Rule for BreakBlockSpliceRule, wado-compiler/src/wir_optimize/reuse_loads.rs:84 fn of, wado-compiler/src/optimize/break_block_splice.rs:13 fn apply_block, wado-compiler/src/wir_optimize/reuse_loads.rs:52 impl Index, wado-compiler/src/optimize/break_block_splice.rs:77 struct Retargets, wado-compiler/src/optimize.rs:14 mod break_block_splice",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJPpyj3yFbNxYh558s\"}",
+        "focus": "batch 4: wado-compiler/src/wir_optimize/reuse_loads.rs:1 , wado-compiler/src/optimize/licm.rs:744 impl RunNumbering, wado-compiler/src/optimize/string_push.rs:116 fn const_byte, wado-compiler/src/optimize/licm.rs:658 fn pure_let_run, wado-compiler/src/optimize/arena_query.rs:1120 enum PureShape, wado-compiler/src/optimize/licm.rs:732 struct RunNumbering, wado-compiler/src/wir_optimize/reuse_loads.rs:116 fn of_base, wado-compiler/src/optimize/string_push.rs:135 fn apply_expr, wado-compiler/src/wir_optimize/reuse_loads.rs:24 struct Elem, wado-compiler/src/wir_optimize/reuse_loads.rs:375 fn visit_chain, wado-compiler/src/wir_optimize/peephole.rs:1581 fn negate_eqz_comparisons, wado-compiler/src/wir_optimize/reuse_loads.rs:217 fn insert, wado-compiler/src/optimize/string_push.rs:239 fn piece_of, wado-compiler/src/optimize/string_push.rs:588 fn const_str_bytes, wado-compiler/src/wir_optimize/reuse_loads.rs:155 fn locals, wado-compiler/src/optimize/labeled_block_fusion.rs:2571 fn admissible, wado-compiler/src/wir_optimize/reuse_loads.rs:35 enum Extend, wado-compiler/src/optimize/arena_query.rs:1113 fn is_hoistable_unop, wado-compiler/src/optimize/string_push.rs:94 struct ConstAsciiPushRule, wado-compiler/src/optimize/licm.rs:727 const MAX_RUN_SHAPE, wado-compiler/src/optimize/match_to_switch.rs:161 enum CaseKey",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJQZPTEXfTWtZs22XT\"}",
+        "focus": "batch 5: wado-compiler/src/wir_optimize/peephole.rs:734 fn try_negate_eqz_comparison, wado-compiler/src/optimize/labeled_block_fusion.rs:2593 fn visit, wado-compiler/src/wir_optimize/reuse_loads.rs:196 struct Avail, wado-compiler/src/optimize/labeled_block_fusion.rs:2334 fn plan_slot_temp_sroa, wado-compiler/src/optimize/licm.rs:1 , wado-compiler/src/optimize/string_push.rs:202 enum Piece",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJRM1afk62u4eU8tnM\"}",
+        "focus": "batch 6: wado-compiler/src/optimize/writes.rs:428 fn of, wado-compiler/src/wir_optimize.rs:116 fn optimize_scoped, wado-compiler/src/wir_optimize/reuse_loads.rs:268 fn forget, wado-compiler/src/optimize/peephole.rs:215 , wado-compiler/src/optimize/writes.rs:408 struct Summary, wado-compiler/src/optimize/licm.rs:616 fn preheader_field_hoists, wado-compiler/src/optimize/labeled_block_fusion.rs:2555 struct SlotExitChecker, wado-compiler/tests/fixtures/opt_slot_temp_sroa_materialized_ref_slot.wado:31 fn total",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJS1CVBvRN7pQ8xgFL\"}",
+        "focus": "batch 7: wado-compiler/src/wir_optimize/reuse_loads.rs:249 fn forget_written, wado-compiler/src/optimize/arena_query.rs:1743 fn for_each_mutation_under, wado-compiler/src/optimize/peephole.rs:1 , wado-compiler/src/optimize/peephole.rs:60 fn run_peephole, wado-compiler/src/optimize/writes.rs:1 , wado-compiler/src/optimize/writes.rs:402 fn modifies_any_root, wado-compiler/src/wir_optimize/reuse_loads.rs:128 fn of_chain, wado-compiler/src/optimize/licm.rs:2263 fn is_hoistable_arith_shape, wado-compiler/src/optimize/match_to_switch.rs:168 fn case_key, wado-compiler/src/optimize/string_push.rs:106 fn new, wado-compiler/src/optimize/writes.rs:461 fn modifies_any_root, wado-compiler/tests/fixtures/opt_arm_scrutinee_guard_writes.wado:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJSgseZMornMfkLkbX\"}",
+        "focus": "batch 8: wado-compiler/src/wir_optimize/overwritten_stores.rs:1 , wado-compiler/src/wir_optimize/reuse_loads.rs:164 fn of_store, wado-compiler/src/wir_optimize/reuse_loads.rs:468 fn reuse_loads, wado-compiler/src/wir_optimize/reuse_loads.rs:506 mod tests, wado-compiler/tests/fixtures/opt_licm_preheader_run_mixing_chain.wado:8 fn mix, wado-compiler/tests/fixtures/opt_licm_preheader_len_shared.wado:9 , wado-compiler/tests/fixtures/opt_reuse_loads_array_elem.wado:2 , wado-compiler/tests/fixtures/opt_slot_temp_sroa_materialized_ref_slot.wado:19 , wado-compiler/tests/fixtures/opt_slot_temp_sroa_nested_exit.wado:25 , wado-compiler/tests/fixtures/array_bounds_elim_panic_block_inner_read.wado:2 , wado-compiler/tests/fixtures/opt_licm_preheader_run_mixing_chain.wado:22 , wado-compiler/tests/fixtures/array_bounds_elim_panic_block_inner_read.wado:1 , wado-compiler/tests/fixtures/opt_arm_scrutinee_bound_let.wado:1 , wado-compiler/tests/fixtures/opt_arm_scrutinee_bound_let.wado:2 , wado-compiler/tests/fixtures/opt_licm_preheader_len_shared.wado:1 , wado-compiler/tests/fixtures/opt_licm_preheader_run_mixing_chain.wado:1 , wado-compiler/tests/fixtures/opt_reuse_loads_array_elem.wado:1 , wado-compiler/tests/fixtures/opt_slot_temp_sroa_materialized_ref_slot.wado:1 , wado-compiler/tests/fixtures/opt_slot_temp_sroa_nested_exit.wado:1 , wado-compiler/tests/fixtures/opt_arm_scrutinee_bounds.wado:1 , wado-compiler/tests/fixtures/opt_string_push_one_byte_literal.wado:1 , wado-compiler/tests/fixtures/opt_slot_temp_sroa_materialized_ref_slot.wado:40 fn run, wado-compiler/tests/fixtures/opt_slot_temp_sroa_nested_exit.wado:37 fn total, wado-compiler/tests/fixtures/opt_slot_temp_sroa_nested_exit.wado:46 fn run, wado-compiler/tests/fixtures/opt_slot_temp_sroa_nested_exit.wado:30 fn outer, wado-compiler/tests/fixtures/opt_licm_preheader_len_shared.wado:33 fn run",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJTNo5oJsTUyqEAikc\"}",
+        "focus": "batch 9: wado-compiler/src/wir_optimize/peephole.rs:1825 fn a_negated_negation_of_a_comparison_is_the_comparison, wado-compiler/src/wir_optimize/peephole.rs:1836 fn a_negated_negation_of_an_integer_keeps_its_normalization, wado-compiler/tests/fixtures/opt_string_push_short_literal.wado:1 , wado-compiler/tests/fixtures/opt_licm_preheader_run_mixing_chain.wado:47 fn run, wado-compiler/tests/fixtures/contract_struct_argument_scalarized.wado:23 fn sum, wado-compiler/tests/fixtures/array_bounds_elim_loop_guard_wir.wado:1 , wado-compiler/tests/fixtures/ctfe_fold_view_append_wir.wado:1 , wado-compiler/tests/fixtures/licm_reloadable_hoist_alias.wado:17 , wado-compiler/tests/fixtures/licm_reloadable_hoist_nonunit.wado:18 , wado-compiler/tests/fixtures/mut_ref_write_back_moves_temp.wado:66 , wado-compiler/tests/fixtures/niri_region_seed_snapshot.wado:1 , wado-compiler/tests/fixtures/peephole_dead_byte_mask_wir.wado:5 , wado-compiler/tests/fixtures/wir_forward_struct_store.wado:64 , wado-compiler/tests/fixtures/wir_no_dead_tee_after_fusion.wado:1 , wado-compiler/tests/fixtures/wir_optimize_copy_prop_destructure.wado:1 , wado-compiler/tests/fixtures/wir_reuse_struct_load.wado:37 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011ChWjJU2jaU3MVHQPobT4x\"}",
+        "focus": "batch 10: wado-compiler/tests/fixtures/wir_reuse_struct_load_across_call.wado:9 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null,
+        "reproductions": []
+      }
+    ],
+    "candidates": [],
+    "triage_error": null,
+    "reproductions": []
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
