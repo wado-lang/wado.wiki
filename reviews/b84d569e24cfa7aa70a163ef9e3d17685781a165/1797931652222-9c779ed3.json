@@ -1,0 +1,1301 @@
+{
+  "base": "29f30bc1d6dc9a1c420028c74e3617a3a4016342",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\bsorry\\b|admit",
+              "path": "lean",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1003
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 602,
+          "cache_creation_input_tokens": 20827,
+          "cache_read_input_tokens": 19796,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000111,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 571,
+              "cache_creation_input_tokens": 19796,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.984277517,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 31,
+              "cache_creation_input_tokens": 1031,
+              "cache_read_input_tokens": 19796,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: lean/Zlib/Inflate.lean:59 , lean/proofs/inflate/TranslatedInflateFast.lean:84 , lean/Zlib/Inflate.lean:27 , lean/proofs/inflate/TranslatedInflateFast.lean:116 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:175 , lean/proofs/inflate/TranslatedInflateSymbol.lean:17 , lean/proofs/inflate/TranslatedInflateRaw.lean:65 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try|catch|tryCatch|<\\|>|orElse",
+              "path": "lean/Zlib",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 123
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def (inflateRun|inflateAt|rawAt|zlibAt|gzipAt|peak|rawPeak)|Peak",
+              "path": "lean",
+              "output_mode": "content",
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4543
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "lean/Zlib/Inflate.lean",
+              "offset": 380,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2400
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 868,
+          "cache_creation_input_tokens": 19685,
+          "cache_read_input_tokens": 67263,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000997,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 380,
+              "cache_creation_input_tokens": 15239,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.313365194,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 200,
+              "cache_creation_input_tokens": 459,
+              "cache_read_input_tokens": 19724,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.792623643,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 252,
+              "cache_creation_input_tokens": 2688,
+              "cache_read_input_tokens": 20183,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.875429495,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 36,
+              "cache_creation_input_tokens": 1299,
+              "cache_read_input_tokens": 22871,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: lean/proofs/inflate/TranslatedInflateSymbol.lean:105 , lean/proofs/inflate/TranslatedInflateBlocks.lean:512 , lean/proofs/inflate/TranslatedGzip.lean:531 , lean/proofs/inflate/TranslatedInflateSymbol.lean:140 , lean/Zlib/Inflate.lean:59 , lean/Zlib/Inflate.lean:27 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:206 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "sorry|admit|native_decide",
+              "path": "lean",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1444
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 398,
+          "cache_creation_input_tokens": 16300,
+          "cache_read_input_tokens": 24308,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001101,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 290,
+              "cache_creation_input_tokens": 15338,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.537031414,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 108,
+              "cache_creation_input_tokens": 962,
+              "cache_read_input_tokens": 19823,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: lean/proofs/inflate/TranslatedInflateFast.lean:84 , lean/proofs/inflate/TranslatedInflateFast.lean:116 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:175 , lean/proofs/inflate/TranslatedInflateSymbol.lean:17 , lean/proofs/inflate/TranslatedInflateSymbol.lean:105 , lean/Zlib/Fuel.lean:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "abbrev Dec|def Dec|Result|EStateM|bind_run|pure_run",
+              "path": "lean/Zlib/Inflate.lean",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 492
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 369,
+          "cache_creation_input_tokens": 16143,
+          "cache_read_input_tokens": 24622,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001406,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 240,
+              "cache_creation_input_tokens": 15652,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.845454591,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 129,
+              "cache_creation_input_tokens": 491,
+              "cache_read_input_tokens": 20137,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: lean/proofs/inflate/TranslatedInflateBlocks.lean:512 , lean/proofs/inflate/TranslatedGzip.lean:531 , lean/proofs/inflate/TranslatedInflateSymbol.lean:140 , lean/Zlib/Fuel.lean:31 , lean/proofs/inflate/TranslatedInflateZlib.lean:195 , lean/Zlib/Inflate.lean:384 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 7,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def inflateRun|def inflateAt|def rawAt|outOfFuel",
+              "path": "lean/Zlib",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1754
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "lean/Zlib/Inflate.lean",
+              "offset": 40,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 6618
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "lean/Zlib/Inflate.lean",
+              "offset": 280,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7253
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "lean/Zlib/Inflate.lean",
+              "offset": 230,
+              "limit": 55
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3113
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 4,
+            "bytes": 15215
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def (peak|memberPeak|rawPeak)|decompress_eq",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9510
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "run",
+                "lean-translate"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n[lean-translate] $ mise run -C lean translate\nmise by @jdx – installing 1 tool\nmise ✗ lean@4.37.1  5ms · failed: failed create_dir_all: /home/runner/.local/share/mise/installs/lean/4.37.1\nmise ████████████████ 1/1 · installed 0 tools · 1 failed in 8ms\nmise ERROR Failed to install github:leanprover/lean4@4.37.1: failed create_dir_all: /home/runner/.local/share/mise/installs/lean/4.37.1: Permission denied (os error 13)\nmise ERROR Version: 2026.12.14 linux-x64 (2026-12-19)\nmise ERROR Run with --verbose or MISE_VERBOSE=1 for more information\n[lean-translate] ERROR task failed\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 6,
+            "bytes": 667
+          }
+        ],
+        "usage": {
+          "input_tokens": 16,
+          "output_tokens": 1470,
+          "cache_creation_input_tokens": 36264,
+          "cache_read_input_tokens": 179182,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001316,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 434,
+              "cache_creation_input_tokens": 15667,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.979707763,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 1418,
+              "cache_read_input_tokens": 20152,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.877076644,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 227,
+              "cache_creation_input_tokens": 6378,
+              "cache_read_input_tokens": 21570,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.846388292,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 145,
+              "cache_creation_input_tokens": 1581,
+              "cache_read_input_tokens": 27948,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.730216311,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 222,
+              "cache_creation_input_tokens": 5744,
+              "cache_read_input_tokens": 29529,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.551404583,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 212,
+              "cache_creation_input_tokens": 4952,
+              "cache_read_input_tokens": 35273,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.516709531,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 21,
+              "cache_creation_input_tokens": 524,
+              "cache_read_input_tokens": 40225,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: lean/proofs/inflate/TranslatedInflateFast.lean:51 , lean/Zlib/Fuel.lean:62 , lean/proofs/inflate/TranslatedInflateRaw.lean:26 , lean/proofs/inflate/TranslatedInflateBlocks.lean:481 , lean/proofs/inflate/TranslatedInflateSymbol.lean:70 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:654 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 1,
+            "bytes": 15215
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 421,
+          "cache_creation_input_tokens": 21229,
+          "cache_read_input_tokens": 24272,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001024,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 326,
+              "cache_creation_input_tokens": 15302,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.498341177,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 95,
+              "cache_creation_input_tokens": 5927,
+              "cache_read_input_tokens": 19787,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: lean/proofs/inflate/TranslatedInflateDynamicLens.lean:144 , lean/Zlib/Fuel.lean:96 , lean/proofs/inflate/TranslatedInflateDynamic.lean:146 , lean/proofs/inflate/TranslatedInflateSymbol.lean:174 , lean/proofs/inflate/TranslatedInflateZlib.lean:164 , lean/proofs/inflate/TranslatedInflateZlib.lean:421 , lean/proofs/inflate/TranslatedInflateSymbol.lean:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "sorry|admit|memberPeak",
+              "path": "lean",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3191
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "lean/proofs/inflate/TranslatedGzip.lean",
+              "offset": 558,
+              "limit": 26
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1523
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 698,
+          "cache_creation_input_tokens": 17882,
+          "cache_read_input_tokens": 45353,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001145,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 297,
+              "cache_creation_input_tokens": 14976,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.112185037,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 220,
+              "cache_creation_input_tokens": 1946,
+              "cache_read_input_tokens": 19461,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.576034754,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 181,
+              "cache_creation_input_tokens": 960,
+              "cache_read_input_tokens": 21407,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: lean/proofs/inflate/TranslatedGzip.lean:584 , lean/proofs/inflate/TranslatedGzip.lean:498 , lean/proofs/inflate/TranslatedInflateBlocks.lean:774 , lean/proofs/inflate/TranslatedInflateStored.lean:1 , lean/proofs/inflate/TranslatedGzip.lean:632 , lean/proofs/inflate/TranslatedInflateBlocks.lean:807 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "theorem bit_trunc|def bit |def bits",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3549
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 352,
+          "cache_creation_input_tokens": 19055,
+          "cache_read_input_tokens": 25726,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001309,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 313,
+              "cache_creation_input_tokens": 16756,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.455372239,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 39,
+              "cache_creation_input_tokens": 2299,
+              "cache_read_input_tokens": 21241,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: lean/proofs/inflate/TranslatedInflateDynamicRun.lean:192 , lean/proofs/inflate/TranslatedInflateBits.lean:183 , lean/proofs/inflate/TranslatedInflateBlocks.lean:692 , lean/proofs/inflate/TranslatedInflateBlocks.lean:735 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:160 , lean/proofs/inflate/TranslatedInflateBlocks.lean:166 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def (rawPeak|memberPeak|peak|CapOk|inflateRun)\\b",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4134
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 500,
+          "cache_creation_input_tokens": 18459,
+          "cache_read_input_tokens": 24965,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001107,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 243,
+              "cache_creation_input_tokens": 15995,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.484594538,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 257,
+              "cache_creation_input_tokens": 2464,
+              "cache_read_input_tokens": 20480,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 9: lean/proofs/inflate/TranslatedInflateRaw.lean:96 , lean/proofs/inflate/TranslatedGzip.lean:779 , lean/proofs/inflate/TranslatedInflateBlocks.lean:615 , lean/proofs/inflate/TranslatedInflateDynamic.lean:115 , lean/proofs/inflate/TranslatedInflateDynamic.lean:183 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:287 , lean/proofs/inflate/TranslatedInflateFast.lean:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def bit |def Dec|abbrev Dec|def Result|abbrev Result|theorem bit_run|theorem throw_run",
+              "path": "lean/Zlib",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2845
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 406,
+          "cache_creation_input_tokens": 17056,
+          "cache_read_input_tokens": 24074,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000137,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 374,
+              "cache_creation_input_tokens": 15104,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.677240665,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 32,
+              "cache_creation_input_tokens": 1952,
+              "cache_read_input_tokens": 19589,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 10: lean/proofs/inflate/TranslatedInflateRaw.lean:132 , lean/proofs/inflate/TranslatedInflateTableEdge.lean:426 , lean/Zlib/Canonical.lean:56 , lean/proofs/inflate/TranslatedInflateBlocks.lean:657 , lean/proofs/inflate/TranslatedInflateCodesRun.lean:30 , lean/proofs/inflate/TranslatedInflateCodesRun.lean:66 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 216,
+          "cache_creation_input_tokens": 16468,
+          "cache_read_input_tokens": 4485,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000137,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 216,
+              "cache_creation_input_tokens": 16468,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 11: lean/proofs/inflate/TranslatedInflateDist.lean:119 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:352 , lean/proofs/inflate/TranslatedInflateOutput.lean:1 , lean/proofs/TranslatedRoundTrip.lean:130 , lean/proofs/inflate/TranslatedInflateCodesRun.lean:1 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:388 , lean/Zlib/Encode.lean:177 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 9,
+          "cache_creation_input_tokens": 15976,
+          "cache_read_input_tokens": 4485,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001065,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 9,
+              "cache_creation_input_tokens": 15976,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 12: lean/proofs/inflate/TranslatedInflateFast.lean:405 , lean/proofs/inflate/TranslatedInflateZlib.lean:293 , lean/Zlib/Fuel.lean:148 , lean/Zlib/Fuel.lean:263 , lean/proofs/inflate/TranslatedInflateCodes.lean:358 , lean/proofs/inflate/TranslatedInflateDecode.lean:309 , lean/proofs/TranslatedRoundTrip.lean:168 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def bit |modifyGet|truncated",
+              "path": "lean/Zlib",
+              "output_mode": "content",
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2662
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 365,
+          "cache_creation_input_tokens": 16520,
+          "cache_read_input_tokens": 23898,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000937,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 219,
+              "cache_creation_input_tokens": 14928,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.094155074,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 146,
+              "cache_creation_input_tokens": 1592,
+              "cache_read_input_tokens": 19413,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 13: lean/proofs/inflate/TranslatedInflateDynamicRun.lean:278 , lean/proofs/inflate/TranslatedInflateFast.lean:374 , lean/proofs/inflate/TranslatedInflateFast.lean:533 , lean/proofs/inflate/TranslatedInflateFast.lean:565 , lean/proofs/inflate/TranslatedInflateTableEdge.lean:393 , lean/Zlib/Canonical.lean:23 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def (memberPeak|peak|rawPeak)\\b|theorem decompress_eq",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5630
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 380,
+          "cache_creation_input_tokens": 18923,
+          "cache_read_input_tokens": 24527,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001032,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 313,
+              "cache_creation_input_tokens": 15557,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.64304038,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 67,
+              "cache_creation_input_tokens": 3366,
+              "cache_read_input_tokens": 20042,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 14: lean/Zlib/Canonical.lean:112 , lean/proofs/TranslatedRoundTrip.lean:80 , lean/proofs/inflate/TranslatedGzip.lean:692 , lean/proofs/inflate/TranslatedInflateBlocks.lean:406 , lean/proofs/inflate/TranslatedInflateCodes.lean:201 , lean/proofs/inflate/TranslatedInflateCodesRun.lean:107 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:358 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "sorry|^axiom|native_decide",
+              "path": "lean",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1057
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "abbrev Result|abbrev Dec|def memberPeak|def peak|def rawPeak",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 6384
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 620,
+          "cache_creation_input_tokens": 20072,
+          "cache_read_input_tokens": 45400,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001046,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 214,
+              "cache_creation_input_tokens": 15599,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.78293998,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 369,
+              "cache_creation_input_tokens": 747,
+              "cache_read_input_tokens": 20084,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.782027207,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 37,
+              "cache_creation_input_tokens": 3726,
+              "cache_read_input_tokens": 20831,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 15: lean/proofs/inflate/TranslatedInflateDynamicRun.lean:12 , lean/proofs/inflate/TranslatedInflateFast.lean:246 , lean/proofs/inflate/TranslatedInflateFast.lean:493 , lean/Zlib/BlockWrite.lean:296 , lean/Zlib/BlockWrite.lean:378 , lean/Zlib/BlockWrite.lean:500 , lean/proofs/inflate/TranslatedGzip.lean:1103 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def CapOk|def ErrOk",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2394
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 329,
+          "cache_creation_input_tokens": 16638,
+          "cache_read_input_tokens": 24065,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000107,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 285,
+              "cache_creation_input_tokens": 15095,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.246604192,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 44,
+              "cache_creation_input_tokens": 1543,
+              "cache_read_input_tokens": 19580,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 16: lean/proofs/inflate/TranslatedInflateBlocks.lean:445 , lean/proofs/inflate/TranslatedInflateBlocks.lean:582 , lean/proofs/inflate/TranslatedInflateBlocks.lean:845 , lean/proofs/inflate/TranslatedInflateBlocks.lean:880 , lean/proofs/inflate/TranslatedInflateCodes.lean:265 , lean/proofs/inflate/TranslatedInflateCodes.lean:414 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 5,
+        "calls": [
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 1,
+            "bytes": 15215
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "run",
+                "lean-translate"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n[lean-translate] $ mise run -C lean translate\nmise by @jdx – installing 1 tool\nmise ✗ lean@4.37.1  3ms · failed: failed create_dir_all: /home/runner/.local/share/mise/installs/lean/4.37.1\nmise ████████████████ 1/1 · installed 0 tools · 1 failed in 3ms\nmise ERROR Failed to install github:leanprover/lean4@4.37.1: failed create_dir_all: /home/runner/.local/share/mise/installs/lean/4.37.1: Permission denied (os error 13)\nmise ERROR Version: 2026.12.14 linux-x64 (2026-12-19)\nmise ERROR Run with --verbose or MISE_VERBOSE=1 for more information\n[lean-translate] ERROR task failed\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 2,
+            "bytes": 667
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "abbrev Dec|def Dec|Result \\(|theorem bind_run|theorem blocks_within",
+              "path": "lean",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1437
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "hz :|hzb",
+              "path": "lean/proofs/inflate/TranslatedInflateZlib.lean",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 692
+          }
+        ],
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 1259,
+          "cache_creation_input_tokens": 24395,
+          "cache_read_input_tokens": 106962,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000117,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 323,
+              "cache_creation_input_tokens": 16060,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.764417277,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 454,
+              "cache_creation_input_tokens": 5924,
+              "cache_read_input_tokens": 20545,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.633778592,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 767,
+              "cache_read_input_tokens": 26469,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.441031425,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 254,
+              "cache_creation_input_tokens": 991,
+              "cache_read_input_tokens": 27236,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.749996328,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 36,
+              "cache_creation_input_tokens": 653,
+              "cache_read_input_tokens": 28227,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 17: lean/proofs/inflate/TranslatedInflateDecode.lean:275 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:500 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:593 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:107 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:246 , lean/proofs/inflate/TranslatedInflateStored.lean:209 , lean/proofs/inflate/TranslatedInflateZlib.lean:329 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "theorem bind_run|def inflateRun|abbrev Dec|def Dec",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3547
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 328,
+          "cache_creation_input_tokens": 16858,
+          "cache_read_input_tokens": 23699,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001013,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 281,
+              "cache_creation_input_tokens": 14729,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.730066822,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 47,
+              "cache_creation_input_tokens": 2129,
+              "cache_read_input_tokens": 19214,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 18: lean/Zlib/BlockWrite.lean:1 , lean/Zlib/BlockWrite.lean:135 , lean/Zlib/BlockWrite.lean:177 , lean/Zlib/BlockWrite.lean:863 , lean/Zlib/Canonical.lean:307 , lean/Zlib/ContainerWrite.lean:85 , lean/Zlib/Encode.lean:137 , lean/Zlib/Fuel.lean:214 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 10,
+          "cache_creation_input_tokens": 16027,
+          "cache_read_input_tokens": 4485,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001083,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 10,
+              "cache_creation_input_tokens": 16027,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 19: lean/proofs/inflate/TranslatedInflateBlocks.lean:363 , lean/proofs/inflate/TranslatedInflateDist.lean:46 , lean/proofs/inflate/TranslatedInflateDist.lean:84 , lean/proofs/inflate/TranslatedInflateDynamicLens.lean:450 , lean/proofs/inflate/TranslatedInflateDynamicRun.lean:313 , lean/proofs/inflate/TranslatedInflateFast.lean:443 , lean/proofs/inflate/TranslatedInflateCodes.lean:462 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "def (peak|rawPeak|memberPeak)\\b",
+              "path": "lean",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3931
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 366,
+          "cache_creation_input_tokens": 18458,
+          "cache_read_input_tokens": 24990,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001202,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 312,
+              "cache_creation_input_tokens": 16020,
+              "cache_read_input_tokens": 4485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.632794652,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 54,
+              "cache_creation_input_tokens": 2438,
+              "cache_read_input_tokens": 20505,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 20: lean/proofs/inflate/TranslatedInflateStored.lean:73 , lean/proofs/inflate/TranslatedInflateStored.lean:153 , lean/proofs/inflate/TranslatedInflateZlib.lean:1043 , lean/Zlib/Canonical.lean:265 , lean/proofs/inflate/TranslatedGzip.lean:748 , lean/proofs/inflate/TranslatedGzip.lean:1028 , lean/proofs/inflate/TranslatedInflateDecode.lean:172 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
