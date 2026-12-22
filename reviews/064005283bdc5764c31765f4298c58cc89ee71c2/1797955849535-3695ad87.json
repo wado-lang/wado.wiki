@@ -1,0 +1,3757 @@
+{
+  "base": "7d85b09022891372b1908e888d9e513614f34536",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-lsp/src/server/rename.rs",
+        "summary": "In a rename's `documentChanges`, each document's version is looked up under a URI the server rebuilds with `Uri::from_file_path` rather than the URI the client sent, so wherever the two spellings differ an open buffer gets `version: null` and the stale-buffer check does nothing.",
+        "detail": "`workspace_edit` calls `engine.document_version(&file.uri)`. `file.uri` is built by the server: Wado modules get it from `location::module_uri` under `Uri::from_file_path(root.join(EDIT_ENTRY))`, and Markdown files get it from `carry_into_markdown`, also through `Uri::from_file_path`. `Engine::versions` is keyed by the exact string the client sent in didOpen/didChange. `percent_encode_path` leaves `@ : + = , ! $ & ' ( ) * ;` unescaped, but VS Code (vscode-uri) escapes them, for example `%40`, `%2B`, `%28`/`%29`, and `c%3A` for a lowercased Windows drive. So in a package under a path such as `/tmp/a@b/`, `proj (1)`, or any Windows path, the lookup misses for every open document. The `OptionalVersionedTextDocumentIdentifier.version` then goes out as null, and the client applies the edits without checking the version. The overlay still finds the buffer, because it is keyed by the normalized path, so the edits are computed against the buffer text. If the buffer changes after the rename read it, the edits land at offsets that no longer fit and corrupt it. That is the failure the versioning was added to prevent. The URI sent back may also not match the client's key. To show it: open `wado.toml`, `main.wado` and `README.md` under `/tmp/a@b/` in VS Code, edit the README, rename a symbol, and every version in the reply is null. A fix is to look up versions and name documents by the normalized path.",
+        "line": 156
+      },
+      {
+        "file": "wado-lsp/src/host/discovery.rs",
+        "summary": "`resolves_within` treats a dangling symlink as a file not yet on disk, so a link pointing outside the package passes the check and a write through it lands outside.",
+        "detail": "`std::fs::canonicalize` returns `NotFound` both when the path does not exist and when the path is a symlink whose target is missing. In both cases the fallback canonicalizes `path.parent()` and joins the link's own file name, so `root/new.wado -> /elsewhere/new.wado` resolves inside the package and the function returns `Ok(true)`. A later write, from `fs::write` or the editor's save, follows the link and creates or overwrites the target outside the package. The LSP path is exposed: an open buffer at such a path is read through the overlay, the rename edits it, and the check in `server/rename.rs` passes. The unit test never tries a dangling link. To show it: `symlink(outside.join(\"missing.md\"), root.join(\"x.md\"))`, then `resolves_within(root, &root.join(\"x.md\"))` returns `Ok(true)`. A fix is to take the parent-directory branch only when `symlink_metadata` also returns `NotFound`, and to resolve a link with `read_link` or refuse it.",
+        "line": 128
+      },
+      {
+        "file": "wado-cli/src/edit.rs",
+        "summary": "`write_rename` checks every file before writing, but a write that fails partway still leaves earlier files rewritten and the failing file truncated, so the rename is half applied.",
+        "detail": "The first loop only checks each file: it resolves the path, rereads the text, and opens the file for writing and closes it. The second loop calls `fs::write` file by file and returns on the first error. A disk-full or quota error, or a file replaced or made read-only between the two loops, leaves the earlier files renamed and the later ones unchanged. `fs::write` has already truncated the failing file. A source and its Markdown quotation can then disagree, which the doc comment says cannot happen, and nothing rolls back or reports which files were written. The gap between the check and the write is also a TOCTOU window for the 'changed since the rename read it' check. To show it: make the second file in `plan.files` fail on write after the checks have run. Writing to temporary files and renaming them over the originals would keep the rename all-or-nothing.",
+        "line": 377
+      },
+      {
+        "file": "wado-lsp/src/server/dispatch.rs",
+        "summary": "`markdown_synced` turns on as soon as the registration is accepted, but Markdown buffers opened before registration may never be sent to the server, so a rename can edit an unsaved buffer using offsets taken from the disk text.",
+        "detail": "`Lifecycle::receive` sets `markdown_synced = true` on any successful reply to `register-markdown-sync`. LSP does not require a client to send didOpen for documents already open before a dynamic registration, so the overlay may hold no buffer for a Markdown file the user already opened and edited. The rename then reads the on-disk text, and `version(&uri)` returns `None`, so the edit is sent without a version check. The client applies ranges computed from the disk text to its modified buffer, which corrupts the Markdown. To reproduce: with a client that does not replay didOpen after registration, open and modify a README that quotes a source file, then rename a name in that source.",
+        "line": 144
+      },
+      {
+        "file": "wado-lsp/src/rename/markdown.rs",
+        "summary": "`carried` always maps a block onto the first matching region of its source, so a block quoting a later identical region gets the wrong edits or none, with no notice.",
+        "detail": "`quotation` returns the first window of the source whose lines match the block. Suppose the same lines appear twice in the source, such as `let y = x;` in two functions with their own local `x`, and a README block quotes the second. Renaming the second function's `x` carries no edit into the block. `carried` returns `Some(vec![])`, the block counts as carried, and the `spells` notice is skipped, so the block keeps the old name with no warning. Renaming the first function's `x` instead renames a block that documents the other function. `wado test` passes in both cases, because the block still matches the first region.",
+        "line": 216
+      },
+      {
+        "file": "wado-lsp/src/markdown.rs",
+        "summary": "`fenced_blocks` ignores how far a fence line is indented, so an indented code block that shows a fence is read as a `wado` block, and an indented backtick line inside a fence ends the block early.",
+        "detail": "`fenced_blocks` trims leading whitespace before `fence_open` and `matches_fence_close`. In CommonMark, a fence indented four or more spaces at top level belongs to an indented code block, and a closing fence may be indented at most three spaces. In the first case, a README that shows Markdown syntax in an indented code block gets a false `wado test` finding that a `wado` block must name the file it quotes; TODO notes this but it is not fixed. The second case has no TODO entry: a block quoting a multi-line template string with an indented ``` line is cut short there. The audit then reports the block does not quote its source, and the rename leaves it unedited with an `Unquoted` notice. To show both: `fenced_blocks(\"    ```wado\\n    x\\n    ```\\n\")` returns one block where CommonMark has none, and in `\"```wado\\nlet s = `\\n    ```\\n`;\\n```\\n\"` the block ends at line 3.",
+        "line": 77
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 8847,
+      "output_tokens": 2430,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/host/discovery.rs",
+            "summary": "`resolves_within` counts a dangling symlink as inside the package, because it then resolves the link's own directory and not the link's target.",
+            "detail": "`std::fs::canonicalize` returns `NotFound` both for a path that does not exist and for a symlink whose target does not exist. In both cases the function canonicalizes `path.parent()` and joins on the link's file name, so a link at `<pkg>/a.wado` pointing to `/outside/a.wado` passes the check. A later write follows the link and creates or overwrites the file outside the package. The LSP path is exposed: an open buffer for such a link is read through the overlay, so the rename edits it, `resolves_within` returns true, and the client's write goes through the link. The doc comment says this check alone shows whether an edit stays in the package, and here it does not. To show it: create a dangling symlink into another directory, open it with Wado text, and rename a symbol in it; no error is raised. Checking `symlink_metadata` and resolving the link with `read_link` before falling back to the directory would close the gap.",
+            "line": 0
+          },
+          {
+            "file": "wado-lsp/src/rename/markdown.rs",
+            "summary": "`carried` always maps a block onto the first matching region of its source, so a block that quotes a later identical region gets the wrong edits or none, with no notice.",
+            "detail": "`quotation` returns the first window of the source whose lines match the block. When the same lines appear twice in the quoted file (for example `let y = x;` in two functions, each with its own local `x`), a block written about the second function is mapped to the first. Renaming the second function's `x` carries no edit into the block. `carried` returns `Some(vec![])`, the block is treated as carried, and the `spells` notice is skipped, so the block quietly keeps showing the old name for the code it documents. Renaming the first function's `x` instead renames the block, which still matches the first region, so `wado test` passes either way. To show it: a source with two identical lines in different scopes, a README block quoting the second, and a rename of that scope's local; the README is unchanged and no warning is printed.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/edit.rs",
+            "summary": "`write_rename` checks every file before it writes, but a write that fails during the loop still leaves earlier files rewritten and the failing file truncated.",
+            "detail": "The pre-checks (`resolves_within`, rereading the text, opening for write) run before any write. The second loop still calls `fs::write` file by file and returns on the first error. A disk-full error, a quota limit, or the file being replaced between the check and the write leaves the files before it renamed, and `fs::write` has already truncated the failing file. A source and its Markdown quotation can then disagree, or a source can be left part-written, which the doc comment says this function prevents. The window between the check and the write is also a TOCTOU gap for the 'changed since the rename read it' guarantee. To show it: make the second file in `plan.files` fail on write (fill the disk, or swap in a read-only file after the check); the first file has already been written. Writing to temporary files and renaming them over the originals would keep the all-or-nothing behaviour.",
+            "line": 0
+          }
+        ],
+        "turns": 14,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 12698
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RenameClient|document_changes|markdown_synced",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1460
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "shorthand|new_text: format!",
+              "path": "wado-lsp/src/rename",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 16
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 120,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 6098
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 230,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 5568
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 32038
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "start: [a-z_.]+,\\s*end: [a-z_.]+|RenameEdit \\{",
+              "path": "wado-lsp/src/rename",
+              "output_mode": "content",
+              "-A": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 736
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RenameEdit",
+              "path": "wado-lsp/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1035
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 420,
+              "limit": 280
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 11879
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn keep_wire_name",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1656
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "struct TextDocumentRegistrationOptions|MARKDOWN_SELECTOR|MARKDOWN_SYNC_ID",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 5628
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reference_of\\(",
+              "output_mode": "content",
+              "-A": 12,
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3850
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "comment_before|fenced_blocks\\(",
+              "output_mode": "content",
+              "glob": "wado-cli/**/*.rs",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1100
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source_prefix",
+              "path": "wado-cli/src/compiler_host.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1586
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "JsonRpcIncomingResponse",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-B": 6,
+              "-A": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4560
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub struct JsonRpcRequest",
+              "path": "wado-lsp/src/server/rpc.rs",
+              "output_mode": "content",
+              "-B": 4,
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 523
+          }
+        ],
+        "usage": {
+          "input_tokens": 30,
+          "output_tokens": 16354,
+          "cache_creation_input_tokens": 70774,
+          "cache_read_input_tokens": 638785,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001242,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1829,
+              "cache_creation_input_tokens": 17143,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.207775516,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1513,
+              "cache_creation_input_tokens": 7819,
+              "cache_read_input_tokens": 17143,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.12603668,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1214,
+              "cache_creation_input_tokens": 3656,
+              "cache_read_input_tokens": 24962,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 46.491308193,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 227,
+              "cache_creation_input_tokens": 18659,
+              "cache_read_input_tokens": 28618,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 49.219325888,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 559,
+              "cache_read_input_tokens": 47277,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.707488387,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 663,
+              "cache_read_input_tokens": 47836,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.330237136,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 221,
+              "cache_creation_input_tokens": 4728,
+              "cache_read_input_tokens": 48499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.736238211,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1566,
+              "cache_creation_input_tokens": 910,
+              "cache_read_input_tokens": 53227,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.222507597,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 824,
+              "cache_creation_input_tokens": 4380,
+              "cache_read_input_tokens": 54137,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.510815743,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 164,
+              "cache_creation_input_tokens": 2657,
+              "cache_read_input_tokens": 58517,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.592605816,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2832,
+              "cache_creation_input_tokens": 658,
+              "cache_read_input_tokens": 61174,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 109.834438777,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2705,
+              "cache_creation_input_tokens": 3435,
+              "cache_read_input_tokens": 61832,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 137.332375272,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 223,
+              "cache_creation_input_tokens": 5029,
+              "cache_read_input_tokens": 65267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 140.224582871,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2825,
+              "cache_creation_input_tokens": 478,
+              "cache_read_input_tokens": 70296,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-lsp/src/rename/markdown.rs:99 impl RenamePlan, wado-lsp/src/server/rename.rs:171 fn workspace_edit, wado-lsp/src/rename/markdown.rs:1 , wado-cli/src/edit.rs:346 fn write_rename, wado-lsp/src/rename/markdown.rs:212 fn carried, wado-lsp/src/server/dispatch.rs:40 fn markdown_sync, wado-lsp/src/server/rename.rs:69 fn rename, wado-lsp/src/host/discovery.rs:112 fn resolves_within, wado-lsp/src/markdown.rs:130 fn reference_of, wado-lsp/src/server/rpc.rs:407 struct JsonRpcIncomingResponse, wado-lsp/src/rename/markdown.rs:29 struct MarkdownNotice",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "Edits are looked up by the server's own spelling of each file's URI, so when the client spells the URI differently the edit carries `version: null` and the protection against stale edits is lost.",
+            "detail": "`workspace_edit` passes `engine.document_version(uri)` the URI from the plan, which comes from `Uri::from_file_path` (`percent_encode_path`). That function leaves `@ ! $ & ' ( ) * + , ; = :` unescaped. Versions, however, are stored in `dispatch` under the exact string the client sent in didOpen/didChange. VS Code escapes these characters (`%40`, `%2B`, and `c%3A` for a Windows drive letter), so in a package whose path contains one of them the lookup misses. `OptionalVersionedTextDocumentIdentifier.version` is then null, which tells the client \"don't check the version\". The overlay matches buffers by normalized filename, but the version lookup uses the raw URI string, so the two disagree. A Markdown or Wado buffer that changed after the rename read it still takes edits computed against the old text, at offsets that no longer fit, which corrupts it. That is the failure the `documentChanges` versioning was added to prevent. To see it: open a package under `/tmp/@x/pkg` in VS Code, rename a symbol and inspect the reply. Every `textDocument.version` is null, even for the open documents.",
+            "line": 0
+          }
+        ],
+        "turns": 12,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown_sync|MARKDOWN_SYNC_ID|markdown_synced",
+              "path": "wado-lsp/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1364
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs",
+              "offset": 68,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7629
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 1,
+              "limit": 148
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 6420
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (set_document_version|document_version|close_document|open_text|update_document|get_document|open_documents|open_document)\\b",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6530
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 1,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 13417
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 12698
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text:",
+              "path": "wado-lsp/src/rename",
+              "output_mode": "content",
+              "-B": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1121
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RenameEdit \\{|new_text",
+              "path": "wado-lsp/src",
+              "glob": "!**/markdown.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 6220
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 1060,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3155
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn snapshot|\\.snapshot\\(uri, host\\)|expect\\(\"",
+              "path": "wado-lsp/src/lib.rs",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2994
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn from_file_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1149
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn percent_encode_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "struct JsonRpcIncomingResponse|receive\\(",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2348
+          }
+        ],
+        "usage": {
+          "input_tokens": 26,
+          "output_tokens": 10269,
+          "cache_creation_input_tokens": 48069,
+          "cache_read_input_tokens": 398116,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001132,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 193,
+              "cache_creation_input_tokens": 10356,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.338551582,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 213,
+              "cache_creation_input_tokens": 872,
+              "cache_read_input_tokens": 15853,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.666543756,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 389,
+              "cache_creation_input_tokens": 5827,
+              "cache_read_input_tokens": 16725,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.606612758,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 515,
+              "cache_creation_input_tokens": 3695,
+              "cache_read_input_tokens": 22552,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.293271155,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1385,
+              "cache_creation_input_tokens": 10907,
+              "cache_read_input_tokens": 26247,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.542708588,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 164,
+              "cache_creation_input_tokens": 1882,
+              "cache_read_input_tokens": 37154,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.567141708,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 3203,
+              "cache_read_input_tokens": 39036,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.345365844,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2954,
+              "cache_creation_input_tokens": 1421,
+              "cache_read_input_tokens": 42239,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.077672679,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1964,
+              "cache_creation_input_tokens": 4123,
+              "cache_read_input_tokens": 43660,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 82.988586799,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 454,
+              "cache_creation_input_tokens": 2467,
+              "cache_read_input_tokens": 47783,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.001090954,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1263,
+              "cache_creation_input_tokens": 870,
+              "cache_read_input_tokens": 50250,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 101.45202707,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 669,
+              "cache_creation_input_tokens": 2446,
+              "cache_read_input_tokens": 51120,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-lsp/src/server/dispatch.rs:149 fn dispatch, wado-lsp/src/server/rename.rs:8 , wado-lsp/src/rename/markdown.rs:99 impl RenamePlan, wado-lsp/src/rename/markdown.rs:67 impl MarkdownNotice, wado-lsp/src/markdown.rs:163 fn is_blank, wado-lsp/src/lib.rs:13 mod markdown",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "Each `documentChanges` entry looks up its version under a URI the server builds itself, so for many paths the lookup misses and the edit carries `version: null`, which turns off the stale-buffer check.",
+            "detail": "`workspace_edit` calls `version(&uri)`, and that calls `engine.document_version(uri)`. The URI here is a plan file's `uri`, built by `Uri::from_file_path` → `percent_encode_path`, which leaves `:` `@` `(` `)` `!` `+` `=` `,` `;` `$` `&` `'` `*` unencoded. The engine's `versions` map is keyed by the exact string the client sent in didOpen/didChange. VS Code encodes those characters (`%3A` in the Windows drive `c%3A`, `%40`, `%28`, `%29`, and so on) and lowercases the drive letter, so the two strings differ. The lookup then returns `None`. The TextDocumentEdit goes out with `version: null`, and the client applies it without checking whether the buffer has changed since the rename read it. This is the guarantee the commit says it adds (\"names each document's version … so a client refuses them once the buffer has moved on\"). It shows when you open a package under a directory such as `my@pkg` or `proj (1)`, or any Windows path, and look at the rename reply: every version is null even though the document is open and has a version.",
+            "line": 0
+          },
+          {
+            "file": "wado-lsp/src/server/dispatch.rs",
+            "summary": "`markdown_synced` turns on as soon as the client accepts the registration, but nothing confirms the server has been sent the Markdown buffers that were already open, so a rename can edit an unsaved buffer at offsets taken from disk.",
+            "detail": "`Lifecycle::receive` sets `rename.markdown_synced = true` on any successful reply to `register-markdown-sync`. From then on the rename uses `Carry::Edit` and reads each Markdown file through the overlay. The overlay holds only documents the server got a didOpen for. LSP does not require a client to send didOpen for documents that were open before a dynamic registration, and some clients do not. Take a Markdown file the user opened and edited before registration: the server has no buffer for it, so the rename reads the on-disk text. In `workspace_edit`, `version(&uri)` returns `None` for it, so no version check guards the edit. The client applies byte ranges computed from the disk text to its modified buffer and corrupts the Markdown. To reproduce: with a client that does not replay didOpen after registration, open and modify a README that quotes a source file, then rename a name in that source.",
+            "line": 0
+          }
+        ],
+        "turns": 24,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (set_document_version|close_document|open_text|update_document|document_version)|versions",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 10519
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs",
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7939
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 30,
+              "limit": 185
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8256
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 12698
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/lib.rs",
+              "offset": 255,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3964
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown_synced|MARKDOWN_SYNC_ID|markdown_sync\\b",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 8825
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 230,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 5568
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn resolves_within",
+              "path": "wado-lsp/src/host/discovery.rs",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1520
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 5200
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text: (format!|String::new|\".*\\\\n)",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-B": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RenameEdit \\{|new_text",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "glob": "rename*/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-B": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1900
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 1085,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2767
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "outside|dependenc|package's own|editable",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 677
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown",
+              "glob": "**/vscode*/**/*.{ts,json}",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\\\u\\{feff\\}|BOM|from_utf8_lossy",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn (from_file_path|new|to_filename)",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 2456
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn percent_encode_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "replace\\(\"\\\\r\\\\n\"",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 77
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lexer.rs",
+              "offset": 40,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 1199
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "FileRename \\{",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-B": 25,
+              "-A": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 2366
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "texts\\.insert|texts:",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-B": 6,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 1212
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "text_of",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 6,
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 2615
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/lib.rs",
+              "offset": 590,
+              "limit": 35
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 1729
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "async fn package_texts",
+              "path": "wado-lsp/src/lib.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 1390
+          }
+        ],
+        "usage": {
+          "input_tokens": 50,
+          "output_tokens": 16756,
+          "cache_creation_input_tokens": 62046,
+          "cache_read_input_tokens": 1148679,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001032,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 854,
+              "cache_creation_input_tokens": 10411,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.886704262,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 458,
+              "cache_creation_input_tokens": 6083,
+              "cache_read_input_tokens": 15908,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.795544557,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1015,
+              "cache_creation_input_tokens": 6740,
+              "cache_read_input_tokens": 21991,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.214742703,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1870,
+              "cache_creation_input_tokens": 6267,
+              "cache_read_input_tokens": 28731,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.57210906,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 380,
+              "cache_creation_input_tokens": 3392,
+              "cache_read_input_tokens": 34998,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.350636715,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 782,
+              "cache_creation_input_tokens": 4546,
+              "cache_read_input_tokens": 38390,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.592886291,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 243,
+              "cache_creation_input_tokens": 2978,
+              "cache_read_input_tokens": 42936,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.250928834,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 410,
+              "cache_creation_input_tokens": 853,
+              "cache_read_input_tokens": 45914,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.804275502,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 3154,
+              "cache_read_input_tokens": 46767,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.74535052,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 138,
+              "cache_creation_input_tokens": 224,
+              "cache_read_input_tokens": 49921,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.449041062,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 131,
+              "cache_creation_input_tokens": 147,
+              "cache_read_input_tokens": 50145,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.226942836,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 883,
+              "cache_read_input_tokens": 50292,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 71.840944529,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2528,
+              "cache_creation_input_tokens": 1244,
+              "cache_read_input_tokens": 51175,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 97.587099307,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 504,
+              "cache_creation_input_tokens": 2751,
+              "cache_read_input_tokens": 52419,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 103.488034215,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2684,
+              "cache_creation_input_tokens": 513,
+              "cache_read_input_tokens": 55170,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 131.26438306,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 715,
+              "cache_creation_input_tokens": 2693,
+              "cache_read_input_tokens": 55683,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 138.851023448,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 432,
+              "cache_creation_input_tokens": 1754,
+              "cache_read_input_tokens": 58376,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 144.024588847,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 898,
+              "cache_creation_input_tokens": 848,
+              "cache_read_input_tokens": 60130,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 153.558149438,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 259,
+              "cache_creation_input_tokens": 946,
+              "cache_read_input_tokens": 60978,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 156.269406149,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 268,
+              "cache_creation_input_tokens": 1889,
+              "cache_read_input_tokens": 61924,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 159.204047841,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 149,
+              "cache_creation_input_tokens": 787,
+              "cache_read_input_tokens": 63813,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 161.04738313,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 1471,
+              "cache_read_input_tokens": 64600,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 162.542012908,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 135,
+              "cache_creation_input_tokens": 779,
+              "cache_read_input_tokens": 66071,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 164.189098067,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1477,
+              "cache_creation_input_tokens": 693,
+              "cache_read_input_tokens": 66850,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-lsp/src/server/rename.rs:171 fn workspace_edit, wado-lsp/src/server/dispatch.rs:149 fn dispatch, wado-lsp/src/rename/markdown.rs:1 , wado-cli/src/edit.rs:346 fn write_rename, wado-lsp/src/rename/markdown.rs:212 fn carried, wado-lsp/src/server/dispatch.rs:40 fn markdown_sync, wado-lsp/src/markdown.rs:100 fn offset_in, wado-lsp/src/server/rpc.rs:23 struct VersionedTextDocumentIdentifier, wado-cli/src/lib.rs:41 mod markdown_examples",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/host/discovery.rs",
+            "summary": "`resolves_within` treats a dangling symlink as a file that is not on disk yet, so a write through it that lands outside the package is allowed.",
+            "detail": "`std::fs::canonicalize(path)` returns `NotFound` both when the file is missing and when `path` is a symlink whose target does not exist. In both cases the fallback canonicalizes the parent directory and appends the file name, which gives a path inside the package, so the function returns `Ok(true)`. A write then follows the symlink and creates or overwrites its target, which may lie anywhere: `fs::write` and the editor's save both follow it. To show it: in a package, create `src/a.wado -> /tmp/outside/a.wado` with `/tmp/outside/a.wado` missing, open that path as a buffer in the LSP and rename a declaration in it. The plan holds that file, `resolves_within(package, src/a.wado)` returns true, the rename is not refused, and applying it writes `/tmp/outside/a.wado`. This defeats the guarantee the commit adds (\"a rename writes no file that resolves outside its package\"). The fallback should run only when `symlink_metadata(path)` is also `NotFound`; a symlink should be resolved with `read_link` or refused.",
+            "line": 0
+          },
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "Each document's version is looked up under a URI the server rebuilds with `Uri::from_file_path`, which does not match the URI the client sent wherever the client encodes paths differently, so open buffers get `version: null` and their stale edits are not refused.",
+            "detail": "`workspace_edit` calls `engine.document_version(&uri)`, where `uri` is the plan file's URI. For the carried Markdown it comes from `Uri::from_file_path` in `carry_into_markdown`, and the source files come from plan paths too. `Engine::versions` is keyed by the exact string from `didOpen`/`didChange`. `percent_encode_path` leaves `:`, `@`, `(`, `)`, `!`, `+`, `,`, `;`, `=` and the like unencoded, but VS Code encodes them: a Windows drive is sent as `file:///c%3A/...`, and `my(proj)` as `my%28proj%29`. So for such paths, and for every path on Windows, the lookup misses and the `TextDocumentEdit` carries `version: null`. The client then applies the edits without checking the version, even when the open buffer changed after the rename read it, which is the staleness check this change says `documentChanges` provides. The edits' ranges then land on the wrong text in the modified buffer. To show it: open a Markdown or Wado file under a directory with `(` in its name, type in it after the rename request goes out, and see `version: null` in the reply. The lookup should normalize both URIs, for example compare their `to_filename()` paths, or keep the client's URI.",
+            "line": 0
+          }
+        ],
+        "turns": 13,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 98,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 7521
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "limit": 165
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6911
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "MARKDOWN|markdown_synced|IncomingMessage|Response\\(",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2023
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 40,
+              "limit": 400
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 17603
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn (open_text|get_document|update_document|open_documents|document_version|set_document_version|close_document)",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4657
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text:",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 393
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 1090,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2954
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub struct (JsonRpcRequest|JsonRpcIncomingResponse)",
+              "path": "wado-lsp/src/server/rpc.rs",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 865
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reference_of|quotation\\(|fn quotes",
+              "output_mode": "content",
+              "-C": 6,
+              "glob": "!wado-lsp/src/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 29236
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs",
+              "offset": 40,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3101
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn from_file_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1149
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn percent_encode_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolves_within",
+              "output_mode": "content",
+              "-C": 4,
+              "path": "wado-cli/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1198
+          }
+        ],
+        "usage": {
+          "input_tokens": 28,
+          "output_tokens": 12963,
+          "cache_creation_input_tokens": 57463,
+          "cache_read_input_tokens": 501277,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001312,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 228,
+              "cache_creation_input_tokens": 12641,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.356260839,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2729,
+              "cache_creation_input_tokens": 5762,
+              "cache_read_input_tokens": 18138,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.328879921,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 3745,
+              "cache_read_input_tokens": 23900,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.075494068,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 412,
+              "cache_creation_input_tokens": 5999,
+              "cache_read_input_tokens": 27645,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.565995679,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2096,
+              "cache_creation_input_tokens": 2793,
+              "cache_read_input_tokens": 33644,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.929618457,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 2248,
+              "cache_read_input_tokens": 36437,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.716827126,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1091,
+              "cache_creation_input_tokens": 1321,
+              "cache_read_input_tokens": 38685,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.529755504,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 694,
+              "cache_creation_input_tokens": 1510,
+              "cache_read_input_tokens": 40006,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 78.113493927,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 14393,
+              "cache_read_input_tokens": 41516,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.119858462,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3321,
+              "cache_creation_input_tokens": 1324,
+              "cache_read_input_tokens": 55909,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 114.822751648,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 137,
+              "cache_creation_input_tokens": 3824,
+              "cache_read_input_tokens": 57233,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 116.81696305,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 746,
+              "cache_creation_input_tokens": 553,
+              "cache_read_input_tokens": 61057,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 124.785231528,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1151,
+              "cache_creation_input_tokens": 1350,
+              "cache_read_input_tokens": 61610,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-lsp/src/server/rename.rs:69 fn rename, wado-lsp/src/server/rename.rs:8 , wado-lsp/src/host/discovery.rs:112 fn resolves_within, wado-lsp/src/markdown.rs:167 fn quotation, wado-lsp/src/server/dispatch.rs:1 , wado-lsp/src/host/package_sources.rs:1 , wado-lsp/src/rename/markdown.rs:78 impl fmt::Display for MarkdownNotice, wado-lsp/src/rename/markdown.rs:37 enum MarkdownLeft, wado-lsp/src/server/transport.rs:130 fn send_request, wado-lsp/src/server/rename.rs:1 , wado-lsp/src/rename/markdown.rs:250 fn spells, wado-cli/src/query_adapter.rs:587 fn package_sources, wado-lsp/src/rename/markdown.rs:57 enum Carry, wado-lsp/src/rename/markdown.rs:240 fn line_spans, wado-lsp/src/server/rpc.rs:383 struct TextDocumentRegistrationOptions, wado-cli/src/discover.rs:408 fn package_sources, wado-lsp/src/markdown.rs:154 struct Quotation, wado-lsp/src/server/rpc.rs:398 enum IncomingMessage, wado-lsp/src/rename.rs:51 mod markdown",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "When a URI is spelled differently from the client's, the rename sends `version: null`, so the client applies its edits to a buffer that has since changed.",
+            "detail": "`workspace_edit` finds each document's version with `engine.document_version(&file.uri)`. That map is keyed by the URI string exactly as the client sent it in didOpen/didChange. But `plan.files[].uri`, for Markdown files and for package modules alike, is rebuilt with `Uri::from_file_path`, and `percent_encode_path` leaves `@ + , : ( ) = &` etc. unencoded. VS Code (vscode-uri) percent-encodes every character outside the unreserved set in a path (`@`→`%40`, `+`→`%2B`, the drive colon→`%3A`). So in a package under a path like `/home/me/proj@2/` or `C:\\...`, the lookup misses for every open document and `OptionalVersionedTextDocumentIdentifier.version` goes out as `null`. VS Code only refuses a `TextDocumentEdit` when the version is a number, so the version check this change adds has no effect. A rename issued while a buffer (Wado or a synced README) is being edited applies offsets computed against older text and corrupts the buffer. To show it: open `/tmp/a@b/wado.toml` + `main.wado` + `README.md` in VS Code, edit the README, rename a symbol, and look at the `documentChanges` versions. Compare normalized paths when looking up versions (as the overlay already does), or key `versions` by the normalized path.",
+            "line": 0
+          }
+        ],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown_sync|open_text|set_document_version|MARKDOWN_SYNC_ID|texts\\.",
+              "path": "wado-lsp/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2474
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "limit": 400
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 17940
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/lib.rs",
+              "offset": 270,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3289
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage|JsonRpcIncomingResponse|fn send_request",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 17508
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 11054
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 1,
+              "limit": 215
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7862
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 344,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2481
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn carry_into_markdown|code_offsets|fn quotes|Carry::",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1317
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 13417
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "offset": 128,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 4155
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text: format!|\\\\n\\{|indent",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 457
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 1100,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2613
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn from_file_path|pub fn to_filename|fn encode",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 4772
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "BOM|\\\\u\\{feff\\}|strip_bom|\\\\r\\\\n",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 643
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "open_documents\\(\\)",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 60
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 398,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 4287
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source|fn file\\(",
+              "path": "wado-lsp/src/host",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source",
+              "output_mode": "content",
+              "-A": 20,
+              "glob": "!**/tests/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 50785
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 16562,
+          "cache_creation_input_tokens": 88185,
+          "cache_read_input_tokens": 765977,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000871,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 205,
+              "cache_creation_input_tokens": 12139,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.585335977,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 189,
+              "cache_creation_input_tokens": 1401,
+              "cache_read_input_tokens": 17636,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.843010284,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 718,
+              "cache_creation_input_tokens": 7805,
+              "cache_read_input_tokens": 19037,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.153406526,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 316,
+              "cache_creation_input_tokens": 9265,
+              "cache_read_input_tokens": 26842,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.157035103,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 548,
+              "cache_creation_input_tokens": 4623,
+              "cache_read_input_tokens": 36107,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.146459493,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 3753,
+              "cache_read_input_tokens": 40730,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.803186012,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 558,
+              "cache_creation_input_tokens": 1096,
+              "cache_read_input_tokens": 44483,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.577481297,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 190,
+              "cache_creation_input_tokens": 1213,
+              "cache_read_input_tokens": 45579,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.777655222,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 676,
+              "cache_creation_input_tokens": 7002,
+              "cache_read_input_tokens": 46792,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.158144646,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 886,
+              "cache_read_input_tokens": 53794,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.817059526,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1842,
+              "cache_creation_input_tokens": 1161,
+              "cache_read_input_tokens": 54680,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.063024637,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1258,
+              "cache_creation_input_tokens": 3936,
+              "cache_read_input_tokens": 55841,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 71.989599556,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1511,
+              "cache_creation_input_tokens": 1578,
+              "cache_read_input_tokens": 59777,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.775590704,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2103,
+              "cache_creation_input_tokens": 1543,
+              "cache_read_input_tokens": 61355,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.664453271,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2204,
+              "cache_creation_input_tokens": 3460,
+              "cache_read_input_tokens": 62898,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 132.407052552,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 127,
+              "cache_creation_input_tokens": 2213,
+              "cache_read_input_tokens": 66358,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 134.216905609,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3907,
+              "cache_creation_input_tokens": 25111,
+              "cache_read_input_tokens": 68571,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-cli/src/query_adapter.rs:444 fn open_package_for_edit, wado-lsp/src/server/dispatch.rs:139 impl Lifecycle, wado-lsp/src/server/rpc.rs:431 struct JsonRpcOutgoingRequest, wado-cli/src/edit.rs:278 fn rename, wado-cli/src/edit.rs:300 fn print_rename, wado-lsp/src/server/rpc.rs:375 struct Registration, wado-lsp/src/lib.rs:280 fn open_text, wado-lsp/src/lib.rs:307 fn document_version, wado-lsp/src/lib.rs:338 fn open_documents, wado-lsp/src/server.rs:1 , wado-lsp/src/server/dispatch.rs:115 struct Lifecycle, wado-lsp/src/server/rpc.rs:240 struct TextDocumentSyncClientCapabilities, wado-lsp/src/lib.rs:83 struct Engine, wado-lsp/src/lib.rs:301 fn set_document_version, wado-lsp/src/markdown.rs:56 fn fenced_blocks, wado-lsp/src/server/rpc.rs:369 struct RegistrationParams, wado-lsp/src/lib.rs:314 fn close_document",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "When the client spells a document's URI differently from the one the plan builds, the rename looks up no version and sends edits for an open buffer with a null version, so the client never checks whether that buffer is stale.",
+            "detail": "`workspace_edit` gets each version with `engine.document_version(&file.uri)`. That looks up the exact URI string. `file.uri` is built with `Uri::from_file_path`, and `percent_encode_path` leaves `@ + ! $ & ' ( ) * , ; = :` unescaped. The keys of `versions` are the client's own URIs, which may encode those characters. VS Code, for example, sends `file:///pkg/%40scope/README.md` for a path containing `@`, and `file:///c%3A/...` for a Windows drive letter. The rename reads the open buffer through the overlay, which is keyed by the decoded path, so it computes its edits against the buffer text. But the version lookup misses, so the `TextDocumentEdit` carries `version: null`, and the client applies the edits to whatever its buffer holds when they arrive. That defeats the stale-edit guard the commit adds (\"names each document's version in its documentChanges\"). It applies both to synced Markdown buffers and to Wado sources. How to show it: open a synced README.md under a directory whose name contains `@` or `+`, type in the buffer while a rename is running, and the returned edit has a null version where it should carry the buffer's version. Decoding both URIs, or normalising them, before the lookup would fix it.",
+            "line": 0
+          }
+        ],
+        "turns": 18,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 17369
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "texts|versions",
+              "path": "wado-lsp/src/lib.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5576
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "offset": 30,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11094
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "wire\\(name",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6383
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "carry_into_markdown|Carry::|markdown_synced|registerCapability|open_text",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1650
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 11054
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 120,
+              "limit": 230
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 10945
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn resolves_within",
+              "path": "wado-lsp/src/host/discovery.rs",
+              "output_mode": "content",
+              "-A": 30,
+              "-B": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1778
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown",
+              "path": "wado-cli/src/discover.rs",
+              "output_mode": "content",
+              "-C": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 6301
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn to_filename|pub fn new",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2515
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage|JsonRpcIncomingResponse|VersionedTextDocumentIdentifier|TextDocumentSyncClientCapabilities",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content",
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16185
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rpc.rs",
+              "offset": 360,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1864
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn markdown_sync|MARKDOWN_SYNC_ID|const MARKDOWN",
+              "path": "wado-lsp/src/server/dispatch.rs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2894
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 57,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 699
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "list_package|PackageSources|markdown",
+              "path": "wado-cli/src",
+              "glob": "{lsp.rs,query_adapter.rs}",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4796
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "documentSelector|markdown",
+              "glob": "**/vscode*/**/*.ts",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "documentSelector",
+              "output_mode": "content",
+              "-C": 4,
+              "glob": "!**/node_modules/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1219
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn apply|fn edited_text",
+              "path": "wado-lsp/src/rename.rs",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1603
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn percent_encode_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "createUriConverters",
+              "path": "wado-vscode/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 3643
+          }
+        ],
+        "usage": {
+          "input_tokens": 38,
+          "output_tokens": 18691,
+          "cache_creation_input_tokens": 77230,
+          "cache_read_input_tokens": 973033,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000941,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 292,
+              "cache_creation_input_tokens": 13119,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.55502632,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2518,
+              "cache_creation_input_tokens": 7116,
+              "cache_read_input_tokens": 18616,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.413277079,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2005,
+              "cache_creation_input_tokens": 9306,
+              "cache_read_input_tokens": 25732,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.557291059,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 387,
+              "cache_creation_input_tokens": 4849,
+              "cache_read_input_tokens": 35038,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.883321852,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 169,
+              "cache_creation_input_tokens": 1176,
+              "cache_read_input_tokens": 39887,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.807593934,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 802,
+              "cache_creation_input_tokens": 8159,
+              "cache_read_input_tokens": 41063,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 62.903706414,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1761,
+              "cache_creation_input_tokens": 1493,
+              "cache_read_input_tokens": 49222,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.949177754,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1567,
+              "cache_creation_input_tokens": 4543,
+              "cache_read_input_tokens": 50715,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 97.148874897,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 814,
+              "cache_creation_input_tokens": 2625,
+              "cache_read_input_tokens": 55258,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 105.924802766,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 404,
+              "cache_creation_input_tokens": 9107,
+              "cache_read_input_tokens": 57883,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 109.732423831,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 2440,
+              "cache_read_input_tokens": 66990,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.332790863,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1695,
+              "cache_creation_input_tokens": 370,
+              "cache_read_input_tokens": 69430,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 127.502806806,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2768,
+              "cache_creation_input_tokens": 4088,
+              "cache_read_input_tokens": 69800,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 156.895375912,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 129,
+              "cache_creation_input_tokens": 2777,
+              "cache_read_input_tokens": 73888,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 159.145434853,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1289,
+              "cache_creation_input_tokens": 705,
+              "cache_read_input_tokens": 76665,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 172.742569188,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 839,
+              "cache_creation_input_tokens": 1992,
+              "cache_read_input_tokens": 77370,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 181.762181569,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 405,
+              "cache_creation_input_tokens": 1255,
+              "cache_read_input_tokens": 79362,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 186.248298996,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 738,
+              "cache_creation_input_tokens": 2110,
+              "cache_read_input_tokens": 80617,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-lsp/src/lib.rs:287 fn update_document, wado-lsp/src/markdown.rs:190 fn quotes, wado-lsp/src/rename.rs:23 , wado-lsp/src/rename.rs:96 struct RenamePlan, wado-lsp/src/server/rpc.rs:393 struct DocumentFilter, wado-lsp/src/rename/markdown.rs:208 fn path_of, wado-cli/src/discover.rs:403 fn package_files, wado-cli/src/edit.rs:1 , wado-cli/src/edit.rs:190 fn run, wado-cli/src/markdown_examples.rs:1 , wado-cli/src/spec.rs:1 , wado-lsp/src/host/package_sources.rs:39 fn list, wado-lsp/src/lib.rs:19 , wado-lsp/src/lib.rs:224 fn new, wado-lsp/src/markdown.rs:1 , wado-lsp/src/markdown.rs:40 struct FencedBlock, wado-lsp/src/server/rpc.rs:231 struct TextDocumentClientCapabilities, wado-lsp/src/server/transport.rs:1 , wado-cli/src/lsp.rs:1 , wado-lsp/src/lib.rs:332 fn get_document, wado-lsp/src/server/rpc.rs:46 struct DidChangeTextDocumentParams, wado-lsp/src/server/transport.rs:279 fn method_of",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/server/rename.rs",
+            "summary": "In a rename's `documentChanges`, each document's version is looked up by a URI the server builds itself rather than the URI the client sent. Wherever the two strings differ, an open document gets a `null` version, and the stale-buffer check this change adds does nothing.",
+            "detail": "`workspace_edit` calls `engine.document_version(uri)` with `file.uri`. That URI does not come from the client. Wado modules get it from `location::module_uri`, under the synthetic entry `Uri::from_file_path(root.join(EDIT_ENTRY))`. Markdown files get it from `carry_into_markdown`, which also uses `Uri::from_file_path`. `Engine::versions` is keyed by the exact string the client sent in didOpen/didChange.\n\n`percent_encode_path` leaves `@ : + = , ! $ & ' ( ) * ;` unescaped. VS Code escapes them: for example `%40` for `@`, and `c%3A` for a Windows drive letter. So the server's URI and the client's URI for the same file differ whenever the package path contains one of these characters, which includes every path on Windows. In that case `document_version` returns `None` for an open, edited document, and the `TextDocumentEdit` carries `version: null`. The client then applies the edits without checking the version, even if the buffer has changed since the rename read it. This is the exact case the commit says it guards against.\n\nThe Overlay does find the buffer, because it is keyed by the normalized path, so the edit ranges are computed against the buffer text. Only the version (and the URI string sent back) is wrong. A test would show it: run the integration test `lsp_rename_edits_the_markdown_that_quotes_a_file` with the package in a directory whose name contains `@`, and open the document with a client-style URI that writes the `@` as `%40`. `changes[&readme_uri].0` comes back `null` instead of `2`, and the key the client sent may not appear among the URIs at all. The fix is to look up the version, and name the document, by the normalized path rather than by the URI string.",
+            "line": 0
+          }
+        ],
+        "turns": 26,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "limit": 262
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 11897
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn (reference_of|quotation|quotes|fenced_blocks|offset_in)",
+              "path": "wado-lsp/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 364
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 12698
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "new_text:|RenameEdit \\{",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2746
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename.rs",
+              "offset": 1080,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3392
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 11054
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub(\\(crate\\))? fn package_sources|markdown",
+              "path": "wado-cli/src/discover.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1284
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "carry_into_markdown|resolves_within",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2284
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 220,
+              "limit": 220
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 9581
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "markdown_synced|registerCapability|IncomingMessage|languageId|language_id",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1628
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 20,
+              "limit": 520
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 22866
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (open_text|update_document|get_document|open_documents|close_document|document_version|set_document_version|open_document)\\b",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 6530
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage|JsonRpcIncomingResponse",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 10769
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn list_package|list_package|package_sources::set_lister|pub fn set_lister|pub fn list\\b",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 3970
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/discover.rs",
+              "offset": 140,
+              "limit": 290
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 12413
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reference_of|quotes\\(",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 4033
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "package_module_specs|fn module_specs|fn workspace_module_specs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 2419
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn open_package_for_edit",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 3697
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rpc.rs",
+              "offset": 1,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 2249
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server.rs",
+              "offset": 40,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 1618
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn from_file_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 1589
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn percent_encode_path",
+              "path": "wado-lsp/src/uri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source",
+              "path": "wado-lsp/src/host",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn load_source",
+              "output_mode": "content",
+              "-A": 15,
+              "glob": "!**/tests/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 32087
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn file\\(|fn keyed",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 5875
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "into_plan\\(",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 25,
+            "bytes": 1751
+          }
+        ],
+        "usage": {
+          "input_tokens": 54,
+          "output_tokens": 22460,
+          "cache_creation_input_tokens": 106857,
+          "cache_read_input_tokens": 1502649,
+          "long_prompts": {
+            "input_tokens": 6,
+            "output_tokens": 4868,
+            "cache_creation_input_tokens": 23115,
+            "cache_read_input_tokens": 301946,
+            "long_prompts": null
+          }
+        },
+        "requests": [
+          {
+            "started": 0.000001011,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 126,
+              "cache_creation_input_tokens": 12244,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.943183266,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1598,
+              "cache_creation_input_tokens": 4652,
+              "cache_read_input_tokens": 17741,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.809540436,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 62,
+              "cache_creation_input_tokens": 1801,
+              "cache_read_input_tokens": 22393,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.390754563,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1530,
+              "cache_creation_input_tokens": 5314,
+              "cache_read_input_tokens": 24194,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.970289548,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 2827,
+              "cache_read_input_tokens": 29508,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.607580013,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1544,
+              "cache_creation_input_tokens": 1526,
+              "cache_read_input_tokens": 32335,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.460768631,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 281,
+              "cache_creation_input_tokens": 5851,
+              "cache_read_input_tokens": 33861,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.670916858,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 122,
+              "cache_creation_input_tokens": 860,
+              "cache_read_input_tokens": 39712,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.699419875,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1211,
+              "cache_read_input_tokens": 40572,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.287489904,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1128,
+              "cache_creation_input_tokens": 3907,
+              "cache_read_input_tokens": 41783,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 71.608848355,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 1890,
+              "cache_read_input_tokens": 45690,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.310304458,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 803,
+              "cache_creation_input_tokens": 7933,
+              "cache_read_input_tokens": 47580,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.947604141,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 706,
+              "cache_creation_input_tokens": 4109,
+              "cache_read_input_tokens": 55513,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.35921273,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 340,
+              "cache_creation_input_tokens": 6048,
+              "cache_read_input_tokens": 59622,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.647109775,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 162,
+              "cache_creation_input_tokens": 2322,
+              "cache_read_input_tokens": 65670,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 94.651487732,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 504,
+              "cache_creation_input_tokens": 5088,
+              "cache_read_input_tokens": 67992,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.002692589,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1943,
+              "cache_creation_input_tokens": 2311,
+              "cache_read_input_tokens": 73080,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 119.490735561,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1921,
+              "cache_creation_input_tokens": 3089,
+              "cache_read_input_tokens": 75391,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 137.84957405,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2001,
+              "cache_creation_input_tokens": 3634,
+              "cache_read_input_tokens": 78480,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 158.324310998,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1393,
+              "cache_creation_input_tokens": 3644,
+              "cache_read_input_tokens": 82114,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 171.679956307,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 137,
+              "cache_creation_input_tokens": 2074,
+              "cache_read_input_tokens": 85758,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 173.805971302,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 845,
+              "cache_creation_input_tokens": 553,
+              "cache_read_input_tokens": 87832,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 182.681834235,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 127,
+              "cache_creation_input_tokens": 854,
+              "cache_read_input_tokens": 88385,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 184.48131006,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 771,
+              "cache_creation_input_tokens": 15208,
+              "cache_read_input_tokens": 89239,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 192.636132094,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3256,
+              "cache_creation_input_tokens": 3813,
+              "cache_read_input_tokens": 104447,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 226.775939728,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 841,
+              "cache_creation_input_tokens": 4094,
+              "cache_read_input_tokens": 108260,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-cli/src/lsp.rs:110 fn run, wado-cli/src/query_adapter.rs:1 , wado-cli/src/query_adapter.rs:906 fn package_module, wado-lsp/src/rename.rs:281 fn into_plan, wado-lsp/src/server/transport.rs:48 fn read_message, wado-lsp/src/rename/markdown.rs:263 mod tests, wado-cli/tests/integration/lsp.rs:897 fn lsp_rename_edits_the_markdown_that_quotes_a_file, wado-cli/tests/integration/edit.rs:124 fn rename_reaches_the_markdown_that_quotes_a_file",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/host/discovery.rs",
+            "summary": "`resolves_within` treats a dangling symlink as a file not yet on disk, so a link that points outside the package passes the check.",
+            "detail": "`std::fs::canonicalize` returns `NotFound` both when nothing is at `path` and when `path` is a symlink whose target is missing. In the `NotFound` branch the function resolves only the parent directory and joins the link's own file name onto it. A link like `root/new.wado -> /elsewhere/new.wado` whose target does not exist yet therefore resolves to `root/new.wado`, and the function returns `true`. A write follows the link and creates `/elsewhere/new.wado` outside the package, which is exactly what this check is meant to stop. The LSP rename reads open buffers through the overlay, and its comment says unsaved buffers are what this branch is for. So a buffer at such a path passes `resolves_within` in `server/rename.rs`, and when the client saves the edit it lands outside the package. The unit test never tries a dangling link. A fix is to check `symlink_metadata` before taking the parent-directory branch, or to treat a dangling link as unresolvable. To show it: `symlink(outside.join(\"missing.md\"), root.join(\"x.md\"))`, then `resolves_within(root, &root.join(\"x.md\"))` returns `Ok(true)`.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/edit.rs",
+            "summary": "`write_rename` can still leave a rename half written, even though its comment says a problem stops every write.",
+            "detail": "The first loop only checks each file: it resolves the path, compares the text, and opens the file for writing and then closes it. The second loop writes with `fs::write`, and it stops with `?` at the first error. If a write fails after an earlier one succeeded (disk full, quota exceeded, the file replaced or its permissions changed between the two loops), the earlier files keep their new text and the later ones keep the old. That leaves the source and its Markdown quotation out of step, which is the state the doc comment says cannot happen. The checks also run on separate opens from the write, so a change between the check and the write still slips through. Nothing rolls back or reports which files were already written. To show it: make the second file in `plan.files` read-only after the first loop has run (or fill the disk); the first file ends up written and the command exits with an error.",
+            "line": 0
+          }
+        ],
+        "turns": 9,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolves_within|markdown_synced|MARKDOWN_SYNC_ID|\"markdown\"",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3482
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs",
+              "offset": 100,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5165
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 120,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 9650
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/edit.rs",
+              "offset": 200,
+              "limit": 190
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8050
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\\\u\\{feff\\}|\\\\r\\\\n|BOM",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 643
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "limit": 206
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 8629
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 316,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3238
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn open_text|fn open_document|fn document_version|fn set_document_version|text_only|fn close_document|fn update_document",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 6798
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "quotation\\(|quotes\\(",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 5751
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 215,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2741
+          }
+        ],
+        "usage": {
+          "input_tokens": 20,
+          "output_tokens": 9144,
+          "cache_creation_input_tokens": 41576,
+          "cache_read_input_tokens": 251538,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000842,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1253,
+              "cache_creation_input_tokens": 12454,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.064833053,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 213,
+              "cache_creation_input_tokens": 2940,
+              "cache_read_input_tokens": 17951,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.315126086,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 474,
+              "cache_creation_input_tokens": 5479,
+              "cache_read_input_tokens": 20891,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.540127268,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 389,
+              "cache_creation_input_tokens": 3647,
+              "cache_read_input_tokens": 26370,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.838080111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 120,
+              "cache_creation_input_tokens": 709,
+              "cache_read_input_tokens": 30017,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.650815321,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1358,
+              "cache_creation_input_tokens": 3534,
+              "cache_read_input_tokens": 30726,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.230856269,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2711,
+              "cache_creation_input_tokens": 5832,
+              "cache_read_input_tokens": 34260,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.948051422,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 240,
+              "cache_creation_input_tokens": 5642,
+              "cache_read_input_tokens": 40092,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.87062461,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2386,
+              "cache_creation_input_tokens": 1339,
+              "cache_read_input_tokens": 45734,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: wado-cli/src/edit.rs:391 mod tests, wado-cli/tests/integration/lsp.rs:799 fn lsp_rename_refuses_a_file_resolving_outside_the_package, wado-cli/tests/integration/lsp.rs:765 fn lsp_rename_withholds_markdown_a_client_does_not_sync, wado-cli/tests/integration/lsp.rs:990 fn lsp_document_of_another_language_id_is_analyzed, wado-cli/tests/integration/edit.rs:159 fn rename_warns_of_markdown_it_cannot_read, wado-lsp/src/server/dispatch.rs:500 fn markdown_is_synced_by_an_accepted_registration_alone, wado-lsp/src/host/discovery.rs:1130 fn a_file_resolves_within_its_package_through_its_links, wado-cli/tests/integration/lsp.rs:748 fn versioned_changes, wado-lsp/src/markdown.rs:208 fn a_reference_holds_exactly_a_string_source, wado-lsp/src/markdown.rs:221 fn a_quotation_matches_under_one_indentation_prefix, wado-lsp/src/markdown.rs:234 fn a_quotation_fails_on_a_changed_line_a_gap_or_two_prefixes, wado-lsp/src/server/transport.rs:302 fn reads_a_response_to_a_server_request",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-lsp/src/markdown.rs",
+            "summary": "`fenced_blocks` ignores how far a fence line is indented, so an indented code block that shows a fence is read as a `wado` block, and an indented line inside a fence that starts with backticks ends the block early.",
+            "detail": "`fenced_blocks` passes `line.trim_start()` to `fence_open` and `body.trim_start()` to `matches_fence_close`, however much indentation the line had. In CommonMark, a fence indented four or more spaces at top level belongs to an indented code block. A closing fence may also be indented at most three spaces, so a backtick run indented further is still code.\n\nThe first case is noted in TODO but not fixed. A README that shows Markdown syntax in an indented code block, such as `    ```wado` / `    let x = 1;` / `    ```` in a 'how to write docs' section, gets the false finding \"a `wado` block of a package's README.md names the file it quotes\" from `wado test`.\n\nThe second case has no TODO entry. A `wado` block that quotes a source with a multi-line template string, where one line holds only an indented run of three backticks, is cut short at that line. The audit then reports that the block does not quote its source, and a rename's `quotation` stops matching. The rename then leaves the block unedited, with an `Unquoted` notice.\n\nTo show both: call `fenced_blocks(\"    ```wado\\n    x\\n    ```\\n\")` and it returns one `wado` block where CommonMark has none. Call `fenced_blocks(\"```wado\\nlet s = `\\n    ```\\n`;\\n```\\n\")` and the block ends at line 3.",
+            "line": 0
+          }
+        ],
+        "turns": 9,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 8383
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "code_offsets|quotation\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 795
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 17369
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/transport.rs",
+              "limit": 270
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 10548
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage|struct IncomingResponse|struct JsonRpcRequest",
+              "path": "wado-lsp/src/server",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9607
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rpc.rs",
+              "offset": 390,
+              "limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 499
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "language_id|languageId|\"markdown\"",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 439
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/dispatch.rs",
+              "offset": 1,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 18942
+          }
+        ],
+        "usage": {
+          "input_tokens": 20,
+          "output_tokens": 10541,
+          "cache_creation_input_tokens": 43604,
+          "cache_read_input_tokens": 251033,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000971,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 11729,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.036352834,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 383,
+              "cache_creation_input_tokens": 3415,
+              "cache_read_input_tokens": 17226,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.520565706,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 65,
+              "cache_creation_input_tokens": 790,
+              "cache_read_input_tokens": 20641,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.711710193,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2443,
+              "cache_creation_input_tokens": 6887,
+              "cache_read_input_tokens": 21431,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.906853957,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 177,
+              "cache_creation_input_tokens": 6817,
+              "cache_read_input_tokens": 28318,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.164834824,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 108,
+              "cache_creation_input_tokens": 4890,
+              "cache_read_input_tokens": 35135,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.826025435,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1820,
+              "cache_creation_input_tokens": 334,
+              "cache_read_input_tokens": 40025,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.434015076,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 2042,
+              "cache_read_input_tokens": 40359,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.249498848,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 5329,
+              "cache_creation_input_tokens": 6700,
+              "cache_read_input_tokens": 42401,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 9: wado-lsp/src/markdown.rs:199 fn a_comment_that_opens_no_object_names_nothing, wado-lsp/src/server/transport.rs:310 fn a_message_neither_request_nor_response_stays_a_parse_error, wado-cli/tests/integration/lsp.rs:194 fn open_as, wado-cli/tests/integration/lsp.rs:1123 fn lsp_rename_warns_of_a_name_outside_the_source, wado-cli/tests/integration/lsp.rs:187 fn open_doc, wado-cli/src/markdown_examples.rs:97 mod tests, wado-lsp/src/server/transport.rs:294 fn content_length_header_is_case_insensitive_and_space_optional, wado-cli/tests/integration/lsp.rs:1 , wado-lsp/src/markdown.rs:244 fn a_block_carries_its_language_line_and_comment, wado-lsp/src/markdown.rs:284 fn an_indented_fence_takes_its_indentation_off_the_code",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage|struct JsonRpcResponse|struct ClientResponse|untagged",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 12,
+              "glob": "**/types*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "enum IncomingMessage",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-B": 5,
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3247
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IncomingMessage::Response|fn receive",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7155
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 909,
+          "cache_creation_input_tokens": 7485,
+          "cache_read_input_tokens": 29046,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000832,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 242,
+              "cache_creation_input_tokens": 1521,
+              "cache_read_input_tokens": 5497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.796651618,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 153,
+              "cache_creation_input_tokens": 253,
+              "cache_read_input_tokens": 7018,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.624087446,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 350,
+              "cache_creation_input_tokens": 1989,
+              "cache_read_input_tokens": 7271,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.675545644,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 164,
+              "cache_creation_input_tokens": 3722,
+              "cache_read_input_tokens": 9260,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 10: wado-lsp/src/server/transport.rs:271 fn read, wado-lsp/src/server/transport.rs:286 fn reads_a_well_formed_frame",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-lsp/src/server/rename.rs",
+        "summary": "In a rename's `documentChanges`, each document's version is looked up under a URI the server rebuilds with `Uri::from_file_path` rather than the URI the client sent, so wherever the two spellings differ an open buffer gets `version: null` and the stale-buffer check does nothing.",
+        "detail": "`workspace_edit` calls `engine.document_version(&file.uri)`. `file.uri` is built by the server: Wado modules get it from `location::module_uri` under `Uri::from_file_path(root.join(EDIT_ENTRY))`, and Markdown files get it from `carry_into_markdown`, also through `Uri::from_file_path`. `Engine::versions` is keyed by the exact string the client sent in didOpen/didChange. `percent_encode_path` leaves `@ : + = , ! $ & ' ( ) * ;` unescaped, but VS Code (vscode-uri) escapes them, for example `%40`, `%2B`, `%28`/`%29`, and `c%3A` for a lowercased Windows drive. So in a package under a path such as `/tmp/a@b/`, `proj (1)`, or any Windows path, the lookup misses for every open document. The `OptionalVersionedTextDocumentIdentifier.version` then goes out as null, and the client applies the edits without checking the version. The overlay still finds the buffer, because it is keyed by the normalized path, so the edits are computed against the buffer text. If the buffer changes after the rename read it, the edits land at offsets that no longer fit and corrupt it. That is the failure the versioning was added to prevent. The URI sent back may also not match the client's key. To show it: open `wado.toml`, `main.wado` and `README.md` under `/tmp/a@b/` in VS Code, edit the README, rename a symbol, and every version in the reply is null. A fix is to look up versions and name documents by the normalized path.",
+        "line": 0
+      },
+      {
+        "file": "wado-lsp/src/host/discovery.rs",
+        "summary": "`resolves_within` treats a dangling symlink as a file not yet on disk, so a link pointing outside the package passes the check and a write through it lands outside.",
+        "detail": "`std::fs::canonicalize` returns `NotFound` both when the path does not exist and when the path is a symlink whose target is missing. In both cases the fallback canonicalizes `path.parent()` and joins the link's own file name, so `root/new.wado -> /elsewhere/new.wado` resolves inside the package and the function returns `Ok(true)`. A later write, from `fs::write` or the editor's save, follows the link and creates or overwrites the target outside the package. The LSP path is exposed: an open buffer at such a path is read through the overlay, the rename edits it, and the check in `server/rename.rs` passes. The unit test never tries a dangling link. To show it: `symlink(outside.join(\"missing.md\"), root.join(\"x.md\"))`, then `resolves_within(root, &root.join(\"x.md\"))` returns `Ok(true)`. A fix is to take the parent-directory branch only when `symlink_metadata` also returns `NotFound`, and to resolve a link with `read_link` or refuse it.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/edit.rs",
+        "summary": "`write_rename` checks every file before writing, but a write that fails partway still leaves earlier files rewritten and the failing file truncated, so the rename is half applied.",
+        "detail": "The first loop only checks each file: it resolves the path, rereads the text, and opens the file for writing and closes it. The second loop calls `fs::write` file by file and returns on the first error. A disk-full or quota error, or a file replaced or made read-only between the two loops, leaves the earlier files renamed and the later ones unchanged. `fs::write` has already truncated the failing file. A source and its Markdown quotation can then disagree, which the doc comment says cannot happen, and nothing rolls back or reports which files were written. The gap between the check and the write is also a TOCTOU window for the 'changed since the rename read it' check. To show it: make the second file in `plan.files` fail on write after the checks have run. Writing to temporary files and renaming them over the originals would keep the rename all-or-nothing.",
+        "line": 0
+      },
+      {
+        "file": "wado-lsp/src/server/dispatch.rs",
+        "summary": "`markdown_synced` turns on as soon as the registration is accepted, but Markdown buffers opened before registration may never be sent to the server, so a rename can edit an unsaved buffer using offsets taken from the disk text.",
+        "detail": "`Lifecycle::receive` sets `markdown_synced = true` on any successful reply to `register-markdown-sync`. LSP does not require a client to send didOpen for documents already open before a dynamic registration, so the overlay may hold no buffer for a Markdown file the user already opened and edited. The rename then reads the on-disk text, and `version(&uri)` returns `None`, so the edit is sent without a version check. The client applies ranges computed from the disk text to its modified buffer, which corrupts the Markdown. To reproduce: with a client that does not replay didOpen after registration, open and modify a README that quotes a source file, then rename a name in that source.",
+        "line": 0
+      },
+      {
+        "file": "wado-lsp/src/rename/markdown.rs",
+        "summary": "`carried` always maps a block onto the first matching region of its source, so a block quoting a later identical region gets the wrong edits or none, with no notice.",
+        "detail": "`quotation` returns the first window of the source whose lines match the block. Suppose the same lines appear twice in the source, such as `let y = x;` in two functions with their own local `x`, and a README block quotes the second. Renaming the second function's `x` carries no edit into the block. `carried` returns `Some(vec![])`, the block counts as carried, and the `spells` notice is skipped, so the block keeps the old name with no warning. Renaming the first function's `x` instead renames a block that documents the other function. `wado test` passes in both cases, because the block still matches the first region.",
+        "line": 0
+      },
+      {
+        "file": "wado-lsp/src/markdown.rs",
+        "summary": "`fenced_blocks` ignores how far a fence line is indented, so an indented code block that shows a fence is read as a `wado` block, and an indented backtick line inside a fence ends the block early.",
+        "detail": "`fenced_blocks` trims leading whitespace before `fence_open` and `matches_fence_close`. In CommonMark, a fence indented four or more spaces at top level belongs to an indented code block, and a closing fence may be indented at most three spaces. In the first case, a README that shows Markdown syntax in an indented code block gets a false `wado test` finding that a `wado` block must name the file it quotes; TODO notes this but it is not fixed. The second case has no TODO entry: a block quoting a multi-line template string with an indented ``` line is cut short there. The audit then reports the block does not quote its source, and the rename leaves it unedited with an `Unquoted` notice. To show both: `fenced_blocks(\"    ```wado\\n    x\\n    ```\\n\")` returns one block where CommonMark has none, and in `\"```wado\\nlet s = `\\n    ```\\n`;\\n```\\n\"` the block ends at line 3.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 27811,
+    "output_tokens": 1351,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
