@@ -1,0 +1,273 @@
+{
+  "base": "d02e8c3b696eab254a9a36010659ccc3929ba500",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "package-eddy/src/tools.wado",
+        "summary": "Grep and Glob now pass `--no-ignore-exclude` on every search, so in an ordinary checkout they stop honouring the repository's `.git/info/exclude` and list files the user excluded locally.",
+        "detail": "The flag is meant to fix only the git worktree case, where `.git` is a file and ripgrep's lookup of `info/exclude` falls outside the root's read grant. But `rg()` adds it to every call. In a normal clone, `.git` is a directory inside `self.root`, so the root's grant already covers `.git/info/exclude`, and before this change ripgrep read it with no error. Now any path listed only there shows up in Grep and Glob results. Examples are local scratch files, build output or vendored trees kept out of `.gitignore`. This adds noise, can push output over the `OutputTooLarge` limit, and shows the model paths the user chose to hide. The new test does not cover this case. Its `.git` is a file pointing to a gitdir that does not exist, and no test has a real `.git/info/exclude`. The tests also return early through `has_rg` when ripgrep is not installed. To reproduce: make a repository with a `.git` directory and put `foo.txt` (or `secret.txt`) in `.git/info/exclude`. Then call Glob `foo.*`, or Grep for text inside the file. Before the change nothing is found; now the file is returned. A fix would add the flag only when `${root}/.git` (or a `.git` above the root) is a file. Another option is to treat ripgrep's exclude-file error as harmless instead of turning exclusion off everywhere.",
+        "line": 588
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 1952,
+      "output_tokens": 557,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "package-eddy/src/tools.wado",
+            "summary": "Grep and Glob now pass `--no-ignore-exclude` in every checkout, so they also ignore `.git/info/exclude` in an ordinary repository where reading it would work, and files the user excluded locally now show up in results.",
+            "detail": "The flag is meant to fix one case: a git worktree, whose `.git` is a file that ripgrep cannot follow under the root's read grant. But `rg()` adds it to every call. In a normal clone, `.git` is a directory under `self.root`, and `.git/info/exclude` would be read without error. Every Grep and Glob there now lists files that the exclude file hides, such as local scratch files, build output or vendored trees kept out of `.gitignore`. This makes results larger, can push the output over the `OutputTooLarge` limit, and shows the model paths the user chose to hide. The new test does not check this: its `.git` is a file pointing to a gitdir that does not exist, and no test has a real `.git/info/exclude`. To show it, make a repository with a `.git` directory, put `foo.txt` in `.git/info/exclude`, and call Glob `foo.*`. Before this change it returns \"No files found\"; now it returns `foo.txt`. A fix would add the flag only when `.git` under the root (or above it) is a file, or would treat ripgrep's exclude-file error alone as harmless instead of turning exclusion off everywhere. When I ran the test file, the new worktree test passed. I could not confirm that `rg` was installed in that environment, though: `has_rg` makes these tests return early without it.",
+            "line": 0
+          }
+        ],
+        "turns": 5,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "remove_dir_all",
+              "path": "package-eddy",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 941
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn remove_dir_all",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4787
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-eddy/src/tools.wado",
+              "offset": 440,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8408
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-eddy/tests/tools_test.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 9845
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 3,
+            "bytes": 15215
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "run",
+                "test-wado",
+                "package-eddy/tests/tools_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n[test-wado] $ # package-gale and the stdlib are excluded: `test-gale-o2` and `t…\n+ export MIMALLOC_PURGE_DELAY=-1\n+ MIMALLOC_PURGE_DELAY=-1\n+ extra_args=(--exclude 'package-gale/**' --exclude 'wado-compiler/**')\n+ '[' -n '' ']'\n+ '[' -n '' ']'\n+ ./tools/exclusive.sh test-wado tools/dev-bin.sh wado test --exclude 'package-gale/**' --exclude 'wado-compiler/**' package-eddy/tests/tools_test.wado\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n[test-wado] ERROR task failed\n</stderr>\n<stdout>\n[608ms] 0/1 files (0%) · 0 tests, 0 failed\n[5.61s] 0/1 files (0%) · 0 tests, 0 failed\n[10.61s] 0/1 files (0%) · 0 tests, 0 failed\n[15.61s] 0/1 files (0%) · 0 tests, 0 failed\n[20.61s] 0/1 files (0%) · 0 tests, 0 failed\n[25.61s] 0/1 files (0%) · 0 tests, 0 failed\n[30.61s] 0/1 files (0%) · 0 tests, 0 failed\n[35.61s] 0/1 files (0%) · 0 tests, 0 failed\n[40.61s] 0/1 files (0%) · 0 tests, 0 failed\n[45.61s] 0/1 files (0%) · 0 tests, 0 failed\n[50.61s] 0/1 files (0%) · 0 tests, 0 failed\n[55.61s] 0/1 files (0%) · 0 tests, 0 failed\n[60.61s] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-eddy/tests/tools_test.wado :: Run reads the checkout around the tree, and writes only the tree and the target directory (3ms)\n  error while executing at wasm backtrace:\n    0:  0x1c1f7 - ./package-eddy/tests/tools_test.wado!core:rt/panic$cold0\n    1:  0x155f6 - ./package-eddy/tests/tools_test.wado!core:rt/panic\n    2:  0x16a1f - ./package-eddy/tests/tools_test.wado!core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:prelude/string.wado/String>\n    3:  0x334cf - ./package-eddy/tests/tools_test.wado!wado-lang:eddy@0.0.56/tests/tools_test.wado/wado-lang:eddy@0.0.56/tests/tools_test.wado/$Closure_18::$call\n    4:   0xc1c8 - ./package-eddy/tests/tools_test.wado!wado-lang:eddy@0.0.56/tests/tools_test.wado/$test_10_run_reads_the_checkout_around_the_tree__and_writes_only_the_tree_and_the_target_directory\n    5:   0xf6b8 - ./package-eddy/tests/tools_test.wado!wado-lang:eddy@0.0.56/tests/tools_test.wado/$cm_export__$test_10_run_reads_the_checkout_around_the_tree__and_writes_only_the_tree_and_the_target_directory: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    called Result::unwrap() on an Err value: \"timeout: the host does not let a child run it\"\n\ncompile: 1 ok, 0 failed  [cpu: 61.60s]\nload:    1 ok, 0 failed  [cpu: 550ms]\ntest:    12 passed, 1 failed  [cpu: 24ms]\nwall:    62.77s\n\ntest failures:\n    ./package-eddy/tests/tools_test.wado :: Run reads the checkout around the tree, and writes only the tree and the target directory\n</stdout>",
+            "turn": 4,
+            "bytes": 2626
+          }
+        ],
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 2463,
+          "cache_creation_input_tokens": 24994,
+          "cache_read_input_tokens": 55533,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000153,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 613,
+              "cache_creation_input_tokens": 5698,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.990294186,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 229,
+              "cache_creation_input_tokens": 3645,
+              "cache_read_input_tokens": 5698,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.576009749,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 627,
+              "cache_creation_input_tokens": 7790,
+              "cache_read_input_tokens": 9343,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.097227447,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 226,
+              "cache_creation_input_tokens": 6226,
+              "cache_read_input_tokens": 17133,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.834502599,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 768,
+              "cache_creation_input_tokens": 1635,
+              "cache_read_input_tokens": 23359,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: package-eddy/src/tools.wado:580 fn rg, package-eddy/tests/tools_test.wado:93 test \"Grep and Glob answer without an error in a git worktree, whose .git is a file\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-eddy/src/tools.wado",
+            "summary": "`--no-ignore-exclude` is now passed on every search, so in an ordinary checkout Grep and Glob stop honouring the repository's `.git/info/exclude` and list files the user excluded.",
+            "detail": "The flag is meant only for git worktrees, where `.git` is a file and ripgrep's attempt to find `info/exclude` falls outside the grant. But `rg` adds it unconditionally. In a normal clone `.git` is a directory inside `self.root`, so the root's grant already covers `.git/info/exclude`, and before this change ripgrep read it with no error. Now any path listed only there (local build output, scratch files, vendored trees and so on) shows up in Grep and Glob results. That adds noise and can swamp the output until it hits OutputTooLarge. To show it: make a normal git repo, put `secret.txt` in `.git/info/exclude`, then Grep for text inside it. Before the change it was not found; now it is. The test only covers a fake worktree whose `.git` is a file, so this case is untested. A fix would add the flag only when `${root}/.git` is a file, or when no `.git` directory is under the root.",
+            "line": 0
+          }
+        ],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-eddy/tests/tools_test.wado",
+              "limit": 92
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5117
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn remove_dir_all",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3588
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 1487,
+          "cache_creation_input_tokens": 4735,
+          "cache_read_input_tokens": 11396,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001121,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 566,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 5698,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.786027454,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 921,
+              "cache_creation_input_tokens": 4735,
+              "cache_read_input_tokens": 5698,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: package-eddy/src/tools.wado:580 fn rg, package-eddy/tests/tools_test.wado:93 test \"Grep and Glob answer without an error in a git worktree, whose .git is a file\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "package-eddy/src/tools.wado",
+        "summary": "Grep and Glob now pass `--no-ignore-exclude` on every search, so in an ordinary checkout they stop honouring the repository's `.git/info/exclude` and list files the user excluded locally.",
+        "detail": "The flag is meant to fix only the git worktree case, where `.git` is a file and ripgrep's lookup of `info/exclude` falls outside the root's read grant. But `rg()` adds it to every call. In a normal clone, `.git` is a directory inside `self.root`, so the root's grant already covers `.git/info/exclude`, and before this change ripgrep read it with no error. Now any path listed only there shows up in Grep and Glob results. Examples are local scratch files, build output or vendored trees kept out of `.gitignore`. This adds noise, can push output over the `OutputTooLarge` limit, and shows the model paths the user chose to hide. The new test does not cover this case. Its `.git` is a file pointing to a gitdir that does not exist, and no test has a real `.git/info/exclude`. The tests also return early through `has_rg` when ripgrep is not installed. To reproduce: make a repository with a `.git` directory and put `foo.txt` (or `secret.txt`) in `.git/info/exclude`. Then call Glob `foo.*`, or Grep for text inside the file. Before the change nothing is found; now the file is returned. A fix would add the flag only when `${root}/.git` (or a `.git` above the root) is a file. Another option is to treat ripgrep's exclude-file error as harmless instead of turning exclusion off everywhere.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 1558,
+    "output_tokens": 98,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
