@@ -1,0 +1,3752 @@
+{
+  "base": "29f30bc1d6dc9a1c420028c74e3617a3a4016342",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "`deadline` computes `MonotonicClock::now() + timeout` in u64 with no overflow check or bound, so a very large `handshake_timeout` or `close_timeout` wraps (or traps) and clients are dropped at once.",
+        "detail": "`Server::deadline` returns `MonotonicClock::now() + timeout as Mark`, where `Mark` and `Duration` are both u64. `listen` puts no contract on `handshake_timeout` or `close_timeout`. A program may set one of them to something like `u64::MAX` to mean \"never time out\". The sum then either traps or wraps to a mark in the past. If it wraps, `wake_at` starts a timer that fires at once. `expire` sees `deadline > now` as false and removes the client. A head still arriving gets no answer, and a closing client is reported as an unclean 1006 close. To reproduce: `listen(loopback(0), Limits { handshake_timeout: 0xFFFF_FFFF_FFFF_FFFF })`, then connect once. A saturating add, or a contract that bounds the timeouts, would fix it.",
+        "line": 664
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "When a `send_*`, `ping` or `close` call cuts off a client whose read has already ended, the client is never retired, so it holds its slot until `close_timeout` runs out.",
+        "detail": "The cut-off happens in `flush`/`write` when the backlog is over its limit: the outlet becomes Shut and `shut_down` moves the client to Closing. If the inlet was already Ended, the client is now Closing + Ended + Shut, and the selector holds no read or write for it. `retire` runs only from the Read/Write handlers and from `take_event`, so nothing removes the client. It stays in `clients` and counts against `max_clients`, so a full server's acceptor stays Full until `expire` runs (5 s by default). During that time `next` cannot return None either. Calling `retire` after the cut-off in `send` and `close` would remove the client at once.",
+        "line": 410
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "When the write that carries a Close echo is the one that cuts a slow client off, `flush` throws away the client's real `Closure` and reports a made-up 1008 'reads too slowly' close.",
+        "detail": "After `Connection::next` returns `Closed`, `take_event` calls `flush(at, Some(closed))`. If the backlog is already over `max_backlog`, `write` returns false. `flush` then reports `Closure { code: POLICY_VIOLATION, clean: false }` and never reads the `closure` argument. The client's own close code and reason are lost. So is a protocol failure such as 1002 or 1007 that the connection had already detected.",
+        "line": 549
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "`listen` does not check `max_message`, so a negative value is accepted and every data frame then fails with 1009.",
+        "detail": "`Connection::admit` refuses a frame when `len > self.max_message - self.data.len()`. With a negative `max_message`, every frame is refused, even an empty one, and every connection closes with MESSAGE_TOO_BIG on its first message. `listen` checks the other limits but not this one, so the misconfiguration goes unreported at startup.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`too_long` compares the request-line end and the method-space search with `max_head` as absolute buffer positions, so after skipped empty lines it answers 414 or 501 where 431 or 400 is correct.",
+        "detail": "`scan` skips the empty lines allowed before the request line, so `start` can be well into the buffer. `line_end < self.max_head` and the loop bound `i < self.max_head` both include those skipped bytes. Example: `max_head` = 100, then 49 CRLFs, then `GET / HTTP/1.1\\r\\n`, then long fields with no ending empty line. The line ends at 113, so the 431 branch is skipped. The loop checks only 'G' and 'E', finds no space, and returns 501. In other cases the space is found and the answer is a wrong 414. Measuring from `start` fixes it. Only the status code is wrong; the connection is refused either way.",
+        "line": 295
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "A head of only empty lines that ends in a lone CR, or a run of CRs with no LF, past the limit gets 501 \"the method is longer than any served\" instead of 400.",
+        "detail": "The 400 \"nothing but empty lines\" answer needs `start == buffer.len()`. That holds only when the buffer ends right after an LF. A trailing `\\r` with no LF yet, or `\\r\\r\\r...`, misses that check. The code then finds no space within the limit and falls through to `refuse(501, ...)`. To see it: `RequestReader::new(16)`, push 8 copies of `\\r\\n` and then `\\r`, and call `next()`. The status is 501 rather than 400.",
+        "line": 288
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "An unrecognised method of three bytes or fewer (`get`, `FOO`) gets 405 with `Allow: GET` instead of 501, because the code decides by method length.",
+        "detail": "`request_line` returns 501 only when `method.len() > 3`. RFC 9110 says an unrecognised method SHOULD get 501. Methods are case-sensitive, so `get` is unknown to this server, yet a probe got 405 for it and for `FOO`. The test at handshake_test.wado:163 asserts the 405.",
+        "line": 416
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`is_key` accepts a Sec-WebSocket-Key whose 22nd base64 character has non-zero padding bits (e.g. ending `B==` or `ZR==`), which is not canonical base64 for 16 bytes.",
+        "detail": "In base64 for 16 bytes, the 22nd character carries only 2 data bits, so it must be A, Q, g or w. `is_key` checks only the alphabet and the `==`. A probe got an accepted handshake for such a key, where RFC 6455 §4.2.1 calls for 400. The key tests do not cover this case. The impact is small, because the server only hashes the key text.",
+        "line": 620
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`is_authority` accepts a Host or absolute-form authority with an empty port or a port above 65535, such as `server:99999` or `server:`.",
+        "detail": "A probe found both forms accepted, so `Request::host` can hold a port that cannot exist. An application that trusts `req.host` to name a reachable authority gets an impossible one. RFC 3986's `port = *DIGIT` allows these by grammar, so this may be intended.",
+        "line": 778
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 6292,
+      "output_tokens": 2270,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "Possible misclassification (not run): when a request head goes over the limit after leading empty lines, `too_long` can answer 414 or 501 where the request line itself is within the limit.",
+            "detail": "`too_long` measures the request line with `line_end < self.max_head`, but `line_end` is a position in the whole buffer and so includes the empty lines that `scan` skipped before the request line. The method loop is bounded by the same absolute position (`i < self.max_head`). Example with the default max_head of 16384: a client sends 200 bytes of CRLFs, then a request line of about 16300 bytes, then fields. The head goes over the limit, and the request line ends at about 16500, which is past `max_head`. The loop then finds the space after the method and returns 414 \"the request target is too long\", although the request line fits in the limit and the bytes that pushed the head over are the fields or the empty lines; 431 would be the right answer. A buffer that ends in a lone `\\r` after nothing but empty lines has the same problem: `start != buffer.len()`, so it gets 501 \"the method is longer than any served\" instead of 400 \"nothing but empty lines\". The fix is to measure from `start`, as in `line_end - start < self.max_head`. I found this by reading the code; I did not run it.",
+            "line": 0
+          }
+        ],
+        "turns": 6,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "line_start|scanned|request_start|self\\.end|max_head",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1563
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 222,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4033
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn error_len|fn valid_up_to|error_len:",
+              "path": "wado-compiler/lib/core",
+              "output_mode": "content",
+              "-C": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2731
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado",
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 6492
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**/*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 765
+          }
+        ],
+        "usage": {
+          "input_tokens": 14,
+          "output_tokens": 9686,
+          "cache_creation_input_tokens": 29713,
+          "cache_read_input_tokens": 107278,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001695,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 2951,
+              "cache_creation_input_tokens": 16068,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.42551795,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 3553,
+              "cache_read_input_tokens": 16068,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.510380913,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 691,
+              "cache_creation_input_tokens": 1611,
+              "cache_read_input_tokens": 19621,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.2905288,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1340,
+              "cache_creation_input_tokens": 1952,
+              "cache_read_input_tokens": 21232,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.912775969,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2212,
+              "cache_creation_input_tokens": 3989,
+              "cache_read_input_tokens": 23184,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.844859625,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2387,
+              "cache_creation_input_tokens": 2540,
+              "cache_read_input_tokens": 27173,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: package-websocket/src/connection.wado:152 impl Connection, package-websocket/src/frame.wado:173 impl FrameDecoder, package-websocket/src/handshake.wado:652 fn extensions, package-websocket/src/handshake.wado:205 struct RequestReader, package-websocket/src/connection.wado:71 impl Error for SendError",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "`too_long` checks the request-line end and the method space against `max_head` as absolute buffer indices, so leading empty lines push a short request line past the limit and an over-long field section gets 501 \"the method is longer than any served\" instead of 431.",
+            "detail": "`scan` skips empty lines before the request line, so `request_start` can be well into the buffer. These empty lines are allowed (RFC 9112 §2.2), and `parse` never sees them. `too_long` compares `line_end` (an absolute index) with `max_head`. It then looks for a space only while `i < self.max_head`, starting at `start`. Example: `max_head = 100`. The client sends 49 CRLFs (98 bytes), then `GET / HTTP/1.1\\r\\n` (its LF lands at index 113), then long fields with no ending empty line. `line_end` (113) is not below 100, so the 431 branch is skipped. The loop checks only indices 98 and 99 ('G' and 'E'), finds no space, and returns 501. The client is told its method is unsupported when its fields are what is too long. A related case gives the same wrong 501: the buffer is only empty lines, and a read stops between a CR and its LF. The trailing `\\r` makes `start != buffer.len()`, so the \"nothing but empty lines\" 400 is missed. The positions should be measured from `start`, i.e. `line_end - start` against the room left after the skipped empty lines. The connection is still refused either way; only the status code is wrong.",
+            "line": 0
+          }
+        ],
+        "turns": 12,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 320,
+              "limit": 440
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 21045
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn is_closed|fn close|fn receive_end|fn take_outgoing|closed =",
+              "path": "package-websocket/src",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11429
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "matches \\{[^}]*\\|[^}]*&&",
+              "glob": "**/*.md",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "guard",
+              "path": "docs/spec.md",
+              "output_mode": "content",
+              "head_limit": 40
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 4,
+            "bytes": 96
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\| [A-Za-z_:]+(\\([^)]*\\))? && ",
+              "glob": "**/*.md",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "[Gg]uard.*(or-pattern|alternative|\\|)",
+              "glob": "**/*.md",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1644
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\|.*&&|&&.*\\|",
+              "path": "docs/spec-patterns.md",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1031
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)or-pattern|alternatives",
+              "path": "docs/spec-patterns.md",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2252
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)overflow.*(wrap|trap)",
+              "glob": "docs/spec*.md",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 276
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn field_line|fn lines|0x7F|0x7f|is_ascii_control",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3445
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "matches \\{ [A-Za-z]+\\([^)]*\\) \\| [A-Za-z]+\\([^)]*\\) && ",
+              "glob": "**/*.wado",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 260
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/or_pattern_mut_binding.wado",
+              "offset": 40,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1206
+          }
+        ],
+        "usage": {
+          "input_tokens": 26,
+          "output_tokens": 10919,
+          "cache_creation_input_tokens": 38159,
+          "cache_read_input_tokens": 368419,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001147,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1306,
+              "cache_creation_input_tokens": 11278,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.414328521,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3193,
+              "cache_creation_input_tokens": 9047,
+              "cache_read_input_tokens": 15733,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.956062583,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1245,
+              "cache_creation_input_tokens": 7633,
+              "cache_read_input_tokens": 24780,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.77997338,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 125,
+              "cache_creation_input_tokens": 1254,
+              "cache_read_input_tokens": 32413,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.858983065,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 146,
+              "cache_creation_input_tokens": 174,
+              "cache_read_input_tokens": 33667,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.453277277,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 145,
+              "cache_creation_input_tokens": 155,
+              "cache_read_input_tokens": 33841,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.981322083,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 274,
+              "cache_creation_input_tokens": 768,
+              "cache_read_input_tokens": 33996,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.168305517,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 229,
+              "cache_creation_input_tokens": 1679,
+              "cache_read_input_tokens": 34764,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 72.608938415,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1408,
+              "cache_creation_input_tokens": 355,
+              "cache_read_input_tokens": 36443,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.929139378,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2169,
+              "cache_creation_input_tokens": 2822,
+              "cache_read_input_tokens": 36798,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.96066921,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 120,
+              "cache_creation_input_tokens": 2289,
+              "cache_read_input_tokens": 39620,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 114.427926027,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 559,
+              "cache_creation_input_tokens": 705,
+              "cache_read_input_tokens": 41909,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: package-websocket/src/handshake.wado:222 impl RequestReader, package-websocket/src/server.wado:243 fn next, package-websocket/src/server.wado:198 impl<affine W: Waitable> Server<W>, package-websocket/src/sha1.wado:5 fn sha1, package-websocket/src/handshake.wado:716 fn extension_items, package-websocket/src/handshake.wado:816 fn is_ows",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 196,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5610
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 420,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1852
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 518,
+              "limit": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 917
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 714,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4451
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 3564,
+          "cache_creation_input_tokens": 19253,
+          "cache_read_input_tokens": 41262,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001248,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 777,
+              "cache_creation_input_tokens": 12084,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.748235513,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1208,
+              "cache_creation_input_tokens": 3729,
+              "cache_read_input_tokens": 16539,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.560522437,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1579,
+              "cache_creation_input_tokens": 3440,
+              "cache_read_input_tokens": 20268,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: package-websocket/src/handshake.wado:47 impl Request, package-websocket/src/handshake.wado:325 fn parse, package-websocket/src/frame.wado:173 impl FrameDecoder, package-websocket/src/server.wado:109 variant Outlet, package-websocket/src/frame.wado:148 impl Error for FrameError, package-websocket/src/server.wado:37 impl Waitable for Nothing",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "When a head made only of empty lines goes past the limit, `too_long` can answer 501 (\"the method is longer than any served\") instead of 400, and it does the same for a run of CRs with no LF.",
+            "detail": "The 400 \"nothing but empty lines\" answer is given only when `start == self.buffer.len()`. That holds only if the buffer ends exactly after an LF. Two inputs miss it. First: `\\r\\n` repeated past `max_head` and then one more `\\r` that has not had its LF yet. Second: just `\\r\\r\\r...` past the limit. In both, no request line has started (`request_start < 0`), `line_start` points at the trailing CR(s), and `line_end` runs to `buffer.len() >= max_head`. No space follows within the limit, so the loop falls through to `refuse(501, ...)`. The client is told its method is too long when it sent no method at all. To see it: build `RequestReader::new(16)`, push 8 copies of `\\r\\n` and then `\\r`, call `next()`, and the status is 501 rather than 400. This is only a wrong status, with no effect on safety, and I have not run it.",
+            "line": 0
+          }
+        ],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "is_digits|fn version|fn content_framing",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4122
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn arriving|fn partial|fn next|fn push",
+              "path": "package-websocket/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 17400
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)overflow.*(wrap|trap)",
+              "path": "docs",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 593
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 6520,
+          "cache_creation_input_tokens": 23851,
+          "cache_read_input_tokens": 68210,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001419,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 2181,
+              "cache_creation_input_tokens": 11836,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.312855672,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 339,
+              "cache_creation_input_tokens": 3961,
+              "cache_read_input_tokens": 16291,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.538468721,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 833,
+              "cache_creation_input_tokens": 6960,
+              "cache_read_input_tokens": 20252,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.459070317,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3167,
+              "cache_creation_input_tokens": 1094,
+              "cache_read_input_tokens": 27212,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: package-websocket/src/connection.wado:152 impl Connection, package-websocket/src/handshake.wado:222 impl RequestReader, package-websocket/src/handshake.wado:652 fn extensions, package-websocket/src/sha1.wado:5 fn sha1, package-websocket/src/handshake.wado:848 fn is_digits, package-websocket/src/handshake.wado:141 impl Error for Refusal",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "Possible bug: a deadline is `MonotonicClock::now() + timeout` with no overflow check, so a very large timeout wraps around to a mark in the past and the client is dropped at the first timer.",
+            "detail": "`deadline()` computes `MonotonicClock::now() + timeout as Mark`. Both `Mark` and `Duration` are u64 nanoseconds, and `Limits` puts no upper bound on `handshake_timeout` or `close_timeout` (`listen` checks other limits but not these). A program that sets a huge timeout to mean \"never time out\", such as `u64::MAX`, gets a sum that wraps to a mark before `now`. `wake_at` then starts a timer that fires at once, `expire` sees `deadline > now` as false, and it removes the client. A head still arriving gets no answer, and a closing or just-closed client is reported as an unclean 1006 close. So a larger timeout gives the opposite of what was asked. Not run. To show it, listen with `Limits { handshake_timeout: u64::MAX }` and connect: the client is dropped right away instead of after a long wait. Fixing it needs a saturating add, or a contract on the limits.",
+            "line": 0
+          }
+        ],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 1,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 8302
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 319,
+              "limit": 460
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 21851
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "to_ascii_lowercase|continues|fn members|offered",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 952
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn error_len|fn try_from_utf8|fn valid_up_to",
+              "output_mode": "content",
+              "glob": "**/*.wado",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4877
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn receive_end|fn is_closed|fn take_outgoing|Utf8Check|fn close\\b|fn close",
+              "path": "package-websocket/src/connection.wado",
+              "output_mode": "content",
+              "-A": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 8303
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado",
+              "offset": 178,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9451
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout|max_clients|fn open",
+              "path": "package-websocket/src",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 4277
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn utf8_error_at",
+              "path": "wado-compiler/lib/core/prelude/string.wado",
+              "output_mode": "content",
+              "-A": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2004
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 13268,
+          "cache_creation_input_tokens": 44271,
+          "cache_read_input_tokens": 240741,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001597,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1538,
+              "cache_creation_input_tokens": 11054,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.416599148,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2723,
+              "cache_creation_input_tokens": 12980,
+              "cache_read_input_tokens": 15509,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.866082488,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 183,
+              "cache_creation_input_tokens": 3104,
+              "cache_read_input_tokens": 28489,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.968913488,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 925,
+              "cache_creation_input_tokens": 2438,
+              "cache_read_input_tokens": 31593,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.362670908,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 4309,
+              "cache_read_input_tokens": 34031,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.569139032,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2489,
+              "cache_creation_input_tokens": 3744,
+              "cache_read_input_tokens": 38340,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.910981678,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1602,
+              "cache_creation_input_tokens": 4156,
+              "cache_read_input_tokens": 42084,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 102.689469115,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3616,
+              "cache_creation_input_tokens": 2486,
+              "cache_read_input_tokens": 46240,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: package-websocket/src/server.wado:243 fn next, package-websocket/src/server.wado:198 impl<affine W: Waitable> Server<W>, package-websocket/src/handshake.wado:47 impl Request, package-websocket/src/handshake.wado:716 fn extension_items, package-websocket/src/server.wado:678 fn expire, package-websocket/src/connection.wado:110 impl Utf8Check, package-websocket/src/connection.wado:37 global GOING_AWAY",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 196,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5610
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 420,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1852
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 515,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 969
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 640,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7693
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 4094,
+          "cache_creation_input_tokens": 20181,
+          "cache_read_input_tokens": 41298,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001346,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1435,
+              "cache_creation_input_tokens": 11578,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.25503916,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 722,
+              "cache_creation_input_tokens": 4777,
+              "cache_read_input_tokens": 16033,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.619753132,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1937,
+              "cache_creation_input_tokens": 3826,
+              "cache_read_input_tokens": 20810,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: package-websocket/src/handshake.wado:325 fn parse, package-websocket/src/server.wado:446 fn on_read, package-websocket/src/handshake.wado:459 fn field_line, package-websocket/src/frame.wado:16 impl Opcode, package-websocket/src/handshake.wado:32 struct Request",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Writing\\(|sent \\+=|fn finish_write|outbox",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1358
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 280,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2119
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 2098,
+          "cache_creation_input_tokens": 16022,
+          "cache_read_input_tokens": 41336,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001117,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1667,
+              "cache_creation_input_tokens": 12884,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.704908905,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 262,
+              "cache_creation_input_tokens": 2203,
+              "cache_read_input_tokens": 17339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.568434011,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 169,
+              "cache_creation_input_tokens": 935,
+              "cache_read_input_tokens": 19542,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: package-websocket/src/frame.wado:60 impl Frame, package-websocket/src/handshake.wado:383 fn request_line, package-websocket/src/handshake.wado:424 fn target_form, package-websocket/src/server.wado:188 fn listen, package-websocket/src/connection.wado:1 , package-websocket/src/frame.wado:1 , package-websocket/src/handshake.wado:1 , package-websocket/src/server.wado:1 , package-websocket/src/server.wado:757 impl<affine W: Waitable> Server<W>, package-websocket/src/sha1.wado:1 , package-websocket/tools/autobahn_verdict.wado:1 , package-websocket/src/lib.wado:1 , package-websocket/src/server.wado:590 fn send_queued, package-websocket/tools/echo_server.wado:1 , package-websocket/src/frame.wado:163 struct FrameDecoder",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "When the write that carries a Close echo is the one that cuts a slow client off, `flush` throws away the client's real `Closure` and reports only a made-up POLICY_VIOLATION 'reads too slowly' close.",
+            "detail": "`take_event` calls `flush(at, Some(closed))` once `Connection::next` returns `Closed`. `flush` calls `write` first. If the client's backlog is already over `max_backlog`, `write` returns false and `flush` takes the early-return branch: it reports `Closure { code: POLICY_VIOLATION, clean: false }` and calls `shut_down(at, null)` without ever looking at the `closure` argument. The program never sees the code and reason the client sent. That is true even when the connection had already failed on its own, for example a PROTOCOL_ERROR or INVALID_PAYLOAD close of 1007. The single `Closed` event carries 1008 instead, and the RFC 6455 failure cause is lost. To see it: a client floods Pings without reading until its backlog passes `max_backlog`, then sends a Close with code 1000 or an invalid UTF-8 text frame. The `Closed` event comes back as 1008 'the client reads too slowly' rather than the client's own close. I am not sure this outcome is unintended, since a cutoff arguably wins.",
+            "line": 0
+          }
+        ],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "self\\.send\\(|fn close|fn pull|take_event\\(|fn on_read|is_closed",
+              "path": "package-websocket/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1387
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado",
+              "offset": 150,
+              "limit": 280
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13174
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 330,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8374
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "args\\(\\)\\.get\\(",
+              "output_mode": "content",
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 199
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn args\\b",
+              "output_mode": "content",
+              "-B": 6,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 8947
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "--dir|preopen",
+              "path": "docs/cli.md",
+              "output_mode": "content",
+              "-i": true
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 5,
+            "bytes": 94
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tools/echo_server.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1229
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**/*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 765
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tools/autobahn/fuzzingclient.json"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 226
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tools/autobahn_verdict.wado",
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 768
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "unknown field|deny_unknown|UnknownField",
+              "path": "wado-compiler/lib/core",
+              "output_mode": "content",
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 543
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn preopen|preopened_dir|--dir",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1471
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/options.rs",
+              "offset": 255,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2742
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "allow.?(net|tcp|sock|ip)",
+              "path": "wado-host/src/options.rs",
+              "output_mode": "content",
+              "-i": true,
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "inherit_network|socket_addr_check|allow_tcp|ip_name_lookup",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 275
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "status_line|pub fn reject|contract",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1629
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 630,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 7044
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "contract|TooLarge|fn listen",
+              "path": "package-websocket/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 2392
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket`\n</stderr>\n<stdout>\n[1.13s] 0/14 files (0%) · 0 tests, 0 failed\n[6.13s] 7/14 files (50%) · 0 tests, 0 failed, 7 skip · ETA ~6s\n[11.13s] 13/14 files (92%) · 75 tests, 0 failed, 9 skip · ETA ~1s\n\ncompile: 14 ok, 0 failed  [cpu: 37.63s]\nload:    14 ok, 0 failed  [cpu: 6.70s]\nskip:    9 files (no test blocks)\ntest:    98 passed, 0 failed  [cpu: 1.41s]\nwall:    15.41s\n</stdout>",
+            "turn": 16,
+            "bytes": 572
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 11489,
+          "cache_creation_input_tokens": 42344,
+          "cache_read_input_tokens": 519056,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001564,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 551,
+              "cache_creation_input_tokens": 11557,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.608148564,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 204,
+              "cache_creation_input_tokens": 1130,
+              "cache_read_input_tokens": 16012,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.351050316,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1396,
+              "cache_creation_input_tokens": 8343,
+              "cache_read_input_tokens": 17142,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.447906757,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 123,
+              "cache_creation_input_tokens": 1492,
+              "cache_read_input_tokens": 25485,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.855772353,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 284,
+              "cache_creation_input_tokens": 4247,
+              "cache_read_input_tokens": 26977,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.577248412,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 120,
+              "cache_creation_input_tokens": 900,
+              "cache_read_input_tokens": 31224,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.292833777,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 156,
+              "cache_creation_input_tokens": 448,
+              "cache_read_input_tokens": 32124,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.896650774,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 260,
+              "cache_creation_input_tokens": 677,
+              "cache_read_input_tokens": 32572,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.352328693,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 198,
+              "cache_creation_input_tokens": 498,
+              "cache_read_input_tokens": 33249,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.446331921,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 102,
+              "cache_creation_input_tokens": 860,
+              "cache_read_input_tokens": 33747,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.643904938,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 214,
+              "cache_creation_input_tokens": 1292,
+              "cache_read_input_tokens": 34607,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.139920529,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 151,
+              "cache_creation_input_tokens": 223,
+              "cache_read_input_tokens": 35899,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.589009621,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 835,
+              "cache_creation_input_tokens": 285,
+              "cache_read_input_tokens": 36122,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.86580222,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 202,
+              "cache_creation_input_tokens": 1499,
+              "cache_read_input_tokens": 36407,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.210959862,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2770,
+              "cache_creation_input_tokens": 2817,
+              "cache_read_input_tokens": 37906,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.162940882,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2065,
+              "cache_creation_input_tokens": 3682,
+              "cache_read_input_tokens": 40723,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 135.154058586,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1858,
+              "cache_creation_input_tokens": 2394,
+              "cache_read_input_tokens": 44405,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: package-websocket/src/server.wado:508 fn take_event, package-websocket/src/server.wado:538 fn flush, package-websocket/mise.toml:1 , package-websocket/src/handshake.wado:156 fn status_line, package-websocket/src/server.wado:161 struct Server, package-websocket/src/connection.wado:74 struct Limits, package-websocket/src/server.wado:567 fn write, package-websocket/src/handshake.wado:553 fn content_framing, package-websocket/src/handshake.wado:498 fn single, package-websocket/src/server.wado:395 fn send, package-websocket/tools/autobahn_verdict.wado:20 fn run, package-websocket/src/connection.wado:132 struct Connection, package-websocket/src/frame.wado:117 variant FrameError, package-websocket/src/server.wado:122 struct Client",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "`is_key` accepts a Sec-WebSocket-Key whose 22nd base64 character still has its low 4 bits set, so the key is not canonical base64 for 16 bytes. I am not sure this is a defect.",
+            "detail": "Base64 for 16 bytes is 22 characters plus `==`. The last of the 22 characters carries only 2 data bits, so it must be one of A, Q, g or w. `is_key` only checks the alphabet and the padding. A key such as `AAAAAAAAAAAAAAAAAAAAAB==` therefore passes the check, although a strict base64 decoder rejects it (RFC 4648 §3.5). The handshake then answers 101 to a request that RFC 6455 §4.2.1 item 5 says is malformed, where it should refuse with 400. To show it, give a key ending in `B==` to the request parser: it is accepted today and should be refused.",
+            "line": 0
+          }
+        ],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn accept|fn send_queued|fn flush|fn retire|offered",
+              "path": "package-websocket/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 19102
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 3539,
+          "cache_creation_input_tokens": 21173,
+          "cache_read_input_tokens": 21203,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001258,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1439,
+              "cache_creation_input_tokens": 12293,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.98088083,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2100,
+              "cache_creation_input_tokens": 8880,
+              "cache_read_input_tokens": 16748,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 9: package-websocket/src/handshake.wado:519 fn members, package-websocket/src/handshake.wado:590 fn version, package-websocket/src/server.wado:489 fn pull, package-websocket/src/server.wado:377 fn close, package-websocket/src/server.wado:428 fn admit, package-websocket/src/handshake.wado:308 fn lines, package-websocket/src/handshake.wado:610 fn is_key, package-websocket/src/server.wado:634 fn settle, package-websocket/src/handshake.wado:627 fn protocols, package-websocket/src/server.wado:729 fn remove, package-websocket/src/handshake.wado:575 fn expectation, package-websocket/src/handshake.wado:766 fn is_authority, package-websocket/src/server.wado:39 variant ServerEvent, package-websocket/src/server.wado:54 variant Stage, package-websocket/src/server.wado:321 fn accept, package-websocket/src/handshake.wado:183 fn refuse, package-websocket/src/handshake.wado:539 fn list_has, package-websocket/src/frame.wado:135 impl Display for FrameError, package-websocket/src/handshake.wado:781 fn split, package-websocket/src/frame.wado:151 struct Header, package-websocket/src/connection.wado:38 global PROTOCOL_ERROR",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "When a `send_*`, `ping` or `close` call from the program cuts off a client whose read has already ended, the client is never retired, so it holds its slot until `close_timeout` runs out.",
+            "detail": "`Server::send` calls `flush`. When the backlog is over its limit, `write` drops the outlet (`Outlet::Shut`) and `shut_down` moves the client to `Closing`. If the client had already half-closed (`Inlet::Ended`, where `pull` has not yet drained the connection), it is now Closing + Ended + Shut, so no read or write for it is left in the selector. `retire` is called only from the Read/Write handlers in `next` and from `take_event`, and none of them runs for this client. It therefore stays in `clients` and counts against `max_clients`: with a full server, the acceptor stays `Full` until the Deadline timer fires and `expire` removes the client, 5 s by default. `next` also cannot return None during that time. To see it: let a client half-close right after sending enough to fill the backlog, call `send_binary` so it is cut off, and check that `clients.len()` stays the same until the close timeout passes. This is low severity. Calling `self.retire(at)` after the cut-off in `send` (and in `close`) would remove the client at once.",
+            "line": 0
+          }
+        ],
+        "turns": 11,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timers|Deadline\\(|fn on_|deadline",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2171
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 160,
+              "limit": 600
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 28805
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn (close|send_text|send_binary|ping|receive_end|is_closed|next)|State::Closed|fn fail",
+              "path": "package-websocket/src/connection.wado",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6241
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn floor_char_boundary",
+              "path": "wado-compiler/lib",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5227
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "path = \"\\.\"",
+              "glob": "**/wado.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1081
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "close_timeout|handshake_timeout|Duration",
+              "path": "package-websocket/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 912
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "matches \\{ \\w+\\(\\[?[_\\w, ]*\\]?\\) \\| \\w+\\(.*&&",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 260
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/or_pattern_mut_binding.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2387
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado",
+              "offset": 70,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 4290
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado",
+              "offset": 266,
+              "limit": 142
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 7046
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "is_visible|is_token\\(|ascii\\(|trim_ows\\(",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3931
+          }
+        ],
+        "usage": {
+          "input_tokens": 24,
+          "output_tokens": 13240,
+          "cache_creation_input_tokens": 48012,
+          "cache_read_input_tokens": 365285,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001204,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 547,
+              "cache_creation_input_tokens": 13536,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.272437724,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 1409,
+              "cache_read_input_tokens": 17991,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.561554949,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1926,
+              "cache_creation_input_tokens": 10640,
+              "cache_read_input_tokens": 19400,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.883492261,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 418,
+              "cache_creation_input_tokens": 4421,
+              "cache_read_input_tokens": 30040,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.816524441,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2301,
+              "cache_creation_input_tokens": 2856,
+              "cache_read_input_tokens": 34461,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.739466623,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1422,
+              "cache_creation_input_tokens": 3289,
+              "cache_read_input_tokens": 37317,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.411189894,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 76,
+              "cache_creation_input_tokens": 1542,
+              "cache_read_input_tokens": 40606,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.905521242,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1317,
+              "cache_creation_input_tokens": 1193,
+              "cache_read_input_tokens": 42148,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.882259518,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 221,
+              "cache_creation_input_tokens": 3006,
+              "cache_read_input_tokens": 43341,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 94.290192742,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1640,
+              "cache_creation_input_tokens": 2832,
+              "cache_read_input_tokens": 46347,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.589439621,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3269,
+              "cache_creation_input_tokens": 3288,
+              "cache_read_input_tokens": 49179,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 10: package-websocket/src/server.wado:620 fn shut_down, package-websocket/src/handshake.wado:122 impl Refusal, package-websocket/src/server.wado:146 variant Pending, package-websocket/src/connection.wado:420 fn close_payload, package-websocket/src/handshake.wado:144 fn reject, package-websocket/src/handshake.wado:794 fn trim_ows, package-websocket/src/handshake.wado:826 fn is_token, package-websocket/src/server.wado:69 impl Stage, package-websocket/src/server.wado:416 fn accept_from, package-websocket/src/frame.wado:31 fn bits, package-websocket/src/server.wado:135 variant Acceptor, package-websocket/src/server.wado:366 fn ping, package-websocket/src/server.wado:718 fn retire, package-websocket/src/server.wado:745 fn cancel, package-websocket/wado.toml:1 , package-websocket/src/connection.wado:52 enum SendError, package-websocket/src/connection.wado:437 fn is_sendable_code, package-websocket/src/handshake.wado:112 struct Refusal, package-websocket/src/handshake.wado:806 fn ascii, package-websocket/src/handshake.wado:838 fn is_visible, package-websocket/src/server.wado:99 variant Inlet, package-websocket/src/server.wado:336 fn reject, package-websocket/src/server.wado:346 fn send_text, package-websocket/src/server.wado:356 fn send_binary, package-websocket/src/connection.wado:26 variant Event, package-websocket/src/connection.wado:62 impl Display for SendError, package-websocket/src/frame.wado:101 fn apply_mask, package-websocket/src/handshake.wado:643 variant ExtensionItem, package-websocket/src/server.wado:669 fn wake_at, package-websocket/src/server.wado:756 fn position, package-websocket/src/frame.wado:49 struct Frame, package-websocket/src/handshake.wado:104 fn accept_key, package-websocket/src/handshake.wado:197 fn version_refused, package-websocket/src/server.wado:765 fn client, package-websocket/src/server.wado:780 fn open, package-websocket/tools/autobahn/fuzzingclient.json:1 , package-websocket/src/connection.wado:97 enum State, package-websocket/src/frame.wado:110 enum Sender, package-websocket/src/handshake.wado:376 variant TargetForm, package-websocket/src/server.wado:92 struct Closing, package-websocket/src/server.wado:221 fn family_of, package-websocket/src/server.wado:655 fn resume_read, package-websocket/src/server.wado:81 struct Head, package-websocket/src/connection.wado:39 global UNSUPPORTED_DATA",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "`deadline` adds the timeout to the current clock mark with no overflow check, so a very large timeout wraps around and the client is dropped at once.",
+            "detail": "`MonotonicClock::now() + timeout as Mark` is plain u64 arithmetic, which wraps in Wasm. `listen` puts no contract on `Limits::handshake_timeout` or `close_timeout`. A program that sets one of them to a huge value (for example `u64::MAX`, meaning 'no timeout') gets a mark earlier than now. `wake_at` then sets a timer that fires right away, and `expire` sees `deadline <= now`. Every new client in `Head`, or every closing client, is removed (and reported with 1006) as soon as it is admitted or closed. To reproduce: call `listen` with `Limits { handshake_timeout: 0xFFFF_FFFF_FFFF_FFFF }` and connect. The connection is closed before the handshake can be read. A fix is to saturate the sum, or to add a contract on the timeouts. I have not run this; it follows from reading the code.",
+            "line": 0
+          }
+        ],
+        "turns": 9,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timers|Deadline\\(|fn deadline|wake_at",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 874
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 140,
+              "limit": 640
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 30415
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 20329
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/frame.wado",
+              "offset": 55
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 11431
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn error_len|fn valid_up_to|fn try_from_utf8",
+              "output_mode": "content",
+              "glob": "*.wado",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2722
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/sha1.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2742
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/connection_test.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/connection_test.wado`\n</stderr>\n<stdout>\n[623ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 2.77s]\nload:    1 ok, 0 failed  [cpu: 222ms]\ntest:    29 passed, 0 failed  [cpu: 75ms]\nwall:    3.67s\n</stdout>",
+            "turn": 7,
+            "bytes": 426
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-websocket/tests/zz_probe_test.wado",
+              "content": "use { Connection, Event, Frame, Limits, Opcode } from \"../src/lib.wado\";\n\nfn from_client(fin: bool, opcode: Opcode, payload: ByteList) -> ByteList {\n    return Frame { fin, opcode, payload }.encode_masked(0x12345678);\n}\n\nfn fails_early(payload: ByteList) -> bool {\n    let mut c = Connection::new(Limits {});\n    c.push(&from_client(false, Opcode::Text, payload));\n    return c.next() matches { Some(Closed(cl)) && cl.code == 1007 };\n}\n\ntest \"probe f4 90\" {\n    assert fails_early([0xF4, 0x90]), \"f4 90\";\n}\ntest \"probe e0 80\" {\n    assert fails_early([0xE0, 0x80]), \"e0 80\";\n}\ntest \"probe ed a0\" {\n    assert fails_early([0xED, 0xA0]), \"ed a0\";\n}\ntest \"probe f5\" {\n    assert fails_early([0xF5]), \"f5\";\n}\ntest \"probe c0\" {\n    assert fails_early([0xC0]), \"c0\";\n}\ntest \"partial frame ed a0\" {\n    let mut c = Connection::new(Limits {});\n    let bytes = from_client(true, Opcode::Text, [0xED, 0xA0, 0x80, 0x41]);\n    c.push(&(bytes.slice(0, 8).to_list() as ByteList));\n    assert c.next() matches { Some(Closed(cl)) && cl.code == 1007 };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 48
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/zz_probe_test.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/zz_probe_test.wado`\n[00:00:00.2501] ./package-websocket/tests/zz_probe_test.wado:1:19: warning: import `Event` is never used\n</stderr>\n<stdout>\n[620ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 1.38s]\nload:    1 ok, 0 failed  [cpu: 83ms]\ntest:    6 passed, 0 failed  [cpu: 22ms]\nwall:    2.09s\n</stdout>",
+            "turn": 8,
+            "bytes": 527
+          }
+        ],
+        "usage": {
+          "input_tokens": 20,
+          "output_tokens": 8535,
+          "cache_creation_input_tokens": 49161,
+          "cache_read_input_tokens": 312128,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001421,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 354,
+              "cache_creation_input_tokens": 14067,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.979261325,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 729,
+              "cache_read_input_tokens": 18522,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.432022475,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 976,
+              "cache_creation_input_tokens": 11291,
+              "cache_read_input_tokens": 19251,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.015429867,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2288,
+              "cache_creation_input_tokens": 8928,
+              "cache_read_input_tokens": 30542,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.008914338,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1716,
+              "cache_creation_input_tokens": 6812,
+              "cache_read_input_tokens": 39470,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.315677387,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1442,
+              "cache_creation_input_tokens": 2956,
+              "cache_read_input_tokens": 46282,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.814808291,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 208,
+              "cache_creation_input_tokens": 2724,
+              "cache_read_input_tokens": 49238,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.056698442,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 852,
+              "cache_creation_input_tokens": 444,
+              "cache_read_input_tokens": 51962,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 97.567405896,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 596,
+              "cache_creation_input_tokens": 1210,
+              "cache_read_input_tokens": 52406,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 11: package-websocket/src/server.wado:662 fn deadline, package-websocket/src/server.wado:773 fn deciding, package-websocket/src/connection.wado:104 struct Utf8Check, package-websocket/src/frame.wado:42 fn is_control, package-websocket/src/handshake.wado:135 impl Display for Refusal, package-websocket/src/server.wado:86 struct Open, package-websocket/src/connection.wado:432 fn server_sends, package-websocket/src/handshake.wado:821 fn is_tchar, package-websocket/src/server.wado:32 variant Nothing, package-websocket/src/sha1.wado:63 fn rotl, package-websocket/src/connection.wado:47 global NO_STATUS, package-websocket/src/server.wado:651 fn report, package-websocket/src/connection.wado:35 global NORMAL, package-websocket/src/connection.wado:41 global MANDATORY_EXTENSION, package-websocket/src/frame.wado:57 global MAX_CONTROL_PAYLOAD, package-websocket/src/connection.wado:40 global INVALID_PAYLOAD, package-websocket/src/connection.wado:43 global POLICY_VIOLATION, package-websocket/src/connection.wado:44 global MESSAGE_TOO_BIG, package-websocket/src/connection.wado:45 global INTERNAL_ERROR, package-websocket/src/connection.wado:50 global ABNORMAL, package-websocket/src/server.wado:159 impl<affine W: Waitable> Waitable for Pending<W>, wado-workspace.toml:1 , package-websocket/tests/server_test.wado:72 impl Peer, package-websocket/tests/connection_test.wado:81 , package-websocket/tests/handshake_test.wado:28 , package-websocket/tests/handshake_test.wado:62 , package-websocket/tests/handshake_test.wado:94 , package-websocket/tests/connection_test.wado:1 , package-websocket/tests/frame_test.wado:1 , package-websocket/tests/connection_test.wado:28 fn sent",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "A method the server does not recognise, three bytes or shorter (`get`, `FOO`), gets 405 with `Allow: GET` rather than 501, and the test at handshake_test.wado:163 asserts that behaviour.",
+            "detail": "`request_line` returns 501 only when `method.len() > 3` and 405 otherwise. RFC 9110 §9.1 / §15.6.2 say an origin server that receives an unrecognised method SHOULD respond with 501. 405 means the server knows the method but does not allow it on this resource. Methods are case-sensitive, so `get` is not GET; it is unknown to this server, like `FOO`. A probe showed `FOO /chat HTTP/1.1` refused with 405. The test `assert status(SAMPLE.replace(\"GET \", \"get \")) == 405` locks this in. Deciding by length is also arbitrary: the test treats `PUT` as known and `POST` as unknown only because of how long they are.",
+            "line": 0
+          },
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "`is_key` accepts a Sec-WebSocket-Key whose 22nd character leaves non-zero padding bits, which is not canonical base64 for 16 bytes, and the key tests never try such a key.",
+            "detail": "A 16-byte value encoded in base64 always ends with one of A/Q/g/w followed by `==`, because the low 4 bits of the last sextet are padding and must be zero. `is_key` only checks the alphabet and the `==`. A probe that replaced `ZQ==` with `ZR==` in the sample key got an accepted handshake (status 0). RFC 4648 §3.5 lets a decoder reject such data, and strict decoders do, so this value is not 'a base64-encoded value that, when decoded, is 16 bytes' in canonical form. The refusal test at handshake_test.wado:287-292 covers length, padding and alphabet but not this case. The impact is small, because the server only hashes the key text.",
+            "line": 0
+          },
+          {
+            "file": "package-websocket/src/handshake.wado",
+            "summary": "`is_authority` accepts a Host or absolute-form authority with an empty port or a port past 65535, such as `server:99999`.",
+            "detail": "A probe found `Host: server:99999` and `Host: server:` both accepted (status 0), so `Request::host` can hold a port that cannot exist. The Host test at handshake_test.wado:215-223 tries `server:8o` but never an out-of-range port. RFC 3986's `port = *DIGIT` allows such a value by grammar. Even so, an application that trusts `req.host` to name a reachable authority, for example to compare against its own address or build URLs, gets an impossible one. This is low severity and may be intended.",
+            "line": 0
+          }
+        ],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**/*.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 542
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 35713
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn receive_end|fn is_closed|1006",
+              "path": "package-websocket/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 5089
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RequestReader|\\.next\\(\\)|\\.rest\\(\\)|max_head",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3713
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-websocket/tests/probe_test.wado",
+              "content": "use { Refusal, Request, RequestReader } from \"../src/lib.wado\";\n\nglobal SAMPLE: String = \"GET /chat HTTP/1.1\\r\\nHost: server.example.com\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n\";\n\nfn status(head: String) -> i32 {\n    let mut reader = RequestReader::new(8192);\n    reader.push(&head.bytes().collect::<ByteList>());\n    return match reader.next() {\n        Ok(Some(_)) => 0,\n        Ok(null) => -1,\n        Err(refusal) => refusal.status,\n    };\n}\n\ntest \"probe\" {\n    println(`noncanon key ${status(SAMPLE.replace(\"ZQ==\", \"ZR==\"))}`);\n    println(`port ${status(SAMPLE.replace(\"server.example.com\", \"server:99999\"))}`);\n    println(`FOO ${status(SAMPLE.replace(\"GET \", \"FOO \"))}`);\n    println(`pct ${status(SAMPLE.replace(\"/chat\", \"/c%zzhat\"))}`);\n    println(`abs host only ${status(SAMPLE.replace(\"/chat\", \"http://a.example?x=1\"))}`);\n    println(`cl long ${status(SAMPLE.replace(\"Host:\", \"Content-Length: 00000000000000000000000000000\\r\\nHost:\"))}`);\n    println(`lf only ${status(\"GET /chat HTTP/1.1\\nHost: a\\nUpgrade: websocket\\nConnection: Upgrade\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\nSec-WebSocket-Version: 13\\n\\n\")}`);\n    assert false;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 45
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 5,
+            "bytes": 15215
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/probe_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/probe_test.wado`\n[00:00:00.2099] ./package-websocket/tests/probe_test.wado:16:5: error: unknown function 'println'\n[00:00:00.2101] ./package-websocket/tests/probe_test.wado:17:5: error: unknown function 'println'\n[00:00:00.2102] ./package-websocket/tests/probe_test.wado:18:5: error: unknown function 'println'\n[00:00:00.2103] ./package-websocket/tests/probe_test.wado:19:5: error: unknown function 'println'\n[00:00:00.2104] ./package-websocket/tests/probe_test.wado:20:5: error: unknown function 'println'\n[00:00:00.2104] ./package-websocket/tests/probe_test.wado:21:5: error: unknown function 'println'\n[00:00:00.2105] ./package-websocket/tests/probe_test.wado:22:5: error: unknown function 'println'\n</stderr>\n<stdout>\n[624ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-websocket/tests/probe_test.wado (compile failed): ./package-websocket/tests/probe_test.wado:16:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:17:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:18:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:19:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:20:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:21:5: unknown function 'println'\n./package-websocket/tests/probe_test.wado:22:5: unknown function 'println'\n\ncompile: 0 ok, 1 failed  [cpu: 252ms]\ntest:    0 passed, 0 failed\nwall:    879ms\n\ncompile failures:\n    ./package-websocket/tests/probe_test.wado\n        ./package-websocket/tests/probe_test.wado:16:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:17:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:18:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:19:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:20:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:21:5: unknown function 'println'\n        ./package-websocket/tests/probe_test.wado:22:5: unknown function 'println'\n</stdout>",
+            "turn": 6,
+            "bytes": 2294
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-websocket/tests/probe_test.wado",
+              "content": "use { Refusal, Request, RequestReader } from \"../src/lib.wado\";\n\nglobal SAMPLE: String = \"GET /chat HTTP/1.1\\r\\nHost: server.example.com\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n\";\n\nfn status(head: String) -> i32 {\n    let mut reader = RequestReader::new(8192);\n    reader.push(&head.bytes().collect::<ByteList>());\n    return match reader.next() {\n        Ok(Some(_)) => 0,\n        Ok(null) => -1,\n        Err(refusal) => refusal.status,\n    };\n}\n\ntest \"probe\" {\n    let mut s = \"\";\n    s.push_str(`noncanon key ${status(SAMPLE.replace(\"ZQ==\", \"ZR==\"))}; `);\n    s.push_str(`port ${status(SAMPLE.replace(\"server.example.com\", \"server:99999\"))}; `);\n    s.push_str(`FOO ${status(SAMPLE.replace(\"GET \", \"FOO \"))}; `);\n    s.push_str(`pct ${status(SAMPLE.replace(\"/chat\", \"/c%zzhat\"))}; `);\n    s.push_str(`abs ${status(SAMPLE.replace(\"/chat\", \"http://a.example?x=1\"))}; `);\n    s.push_str(`cl ${status(SAMPLE.replace(\"Host:\", \"Content-Length: 00000000000000000000000000000\\r\\nHost:\"))}; `);\n    s.push_str(`lf ${status(\"GET /chat HTTP/1.1\\nHost: a\\nUpgrade: websocket\\nConnection: Upgrade\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\nSec-WebSocket-Version: 13\\n\\n\")}; `);\n    s.push_str(`emptyport ${status(SAMPLE.replace(\"server.example.com\", \"server:\"))}; `);\n    assert false, s;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 45
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/probe_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/probe_test.wado`\n[00:00:00.2550] ./package-websocket/tests/probe_test.wado:1:7: warning: import `Refusal` is never used\n[00:00:00.2550] ./package-websocket/tests/probe_test.wado:1:16: warning: import `Request` is never used\n</stderr>\n<stdout>\n[623ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-websocket/tests/probe_test.wado :: probe (5ms)\n  error while executing at wasm backtrace:\n    0:   0x7914 - ./package-websocket/tests/probe_test.wado!core:rt/panic$cold0\n    1:   0x35f3 - ./package-websocket/tests/probe_test.wado!core:rt/panic\n    2:   0x2285 - ./package-websocket/tests/probe_test.wado!wado-lang:websocket@0.0.56/tests/probe_test.wado/$test_0_probe\n    3:   0x22a8 - ./package-websocket/tests/probe_test.wado!wado-lang:websocket@0.0.56/tests/probe_test.wado/$cm_export__$test_0_probe: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_probe at wado-lang:websocket@0.0.56/tests/probe_test.wado:25: noncanon key 0; port 0; FOO 405; pct 400; abs 0; cl 0; lf 0; emptyport 0; \n    condition: false\n    \n\ncompile: 1 ok, 0 failed  [cpu: 2.13s]\nload:    1 ok, 0 failed  [cpu: 130ms]\ntest:    0 passed, 1 failed  [cpu: 5ms]\nwall:    2.89s\n\ntest failures:\n    ./package-websocket/tests/probe_test.wado :: probe\n</stdout>",
+            "turn": 7,
+            "bytes": 1474
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 8287,
+          "cache_creation_input_tokens": 46703,
+          "cache_read_input_tokens": 252475,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001614,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 127,
+              "cache_creation_input_tokens": 13786,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.575963532,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 61,
+              "cache_creation_input_tokens": 360,
+              "cache_read_input_tokens": 18241,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.468576577,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3750,
+              "cache_creation_input_tokens": 14571,
+              "cache_read_input_tokens": 18601,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.209795397,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1005,
+              "cache_creation_input_tokens": 5737,
+              "cache_read_input_tokens": 33172,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.938400675,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1229,
+              "cache_creation_input_tokens": 2488,
+              "cache_read_input_tokens": 38909,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.780999221,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 6896,
+              "cache_read_input_tokens": 41397,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.384048816,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 938,
+              "cache_creation_input_tokens": 1114,
+              "cache_read_input_tokens": 48293,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.087853215,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1072,
+              "cache_creation_input_tokens": 1751,
+              "cache_read_input_tokens": 49407,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 12: package-websocket/tests/handshake_test.wado:127 , package-websocket/tests/handshake_test.wado:162 , package-websocket/tests/handshake_test.wado:195 , package-websocket/tests/handshake_test.wado:231 , package-websocket/tests/handshake_test.wado:265 , package-websocket/tests/handshake_test.wado:297 , package-websocket/tests/handshake_test.wado:1 , package-websocket/tests/server_test.wado:1 , package-websocket/tests/connection_test.wado:316 test \"the transport ending first closes with 1006\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "readme_test|export fn run",
+              "path": "package-websocket",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 483
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tests/handshake_test.wado",
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2458
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (extensions|offers|reason_phrase|reject|expect)\\w*",
+              "path": "package-websocket/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 530
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 60,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8433
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado",
+              "offset": 560,
+              "limit": 220
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 9276
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "backlog",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 373
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 540,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 5203
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/handshake_test.wado",
+                "package-websocket/tests/sha1_test.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/handshake_test.wado package-websocket/tests/sha1_test.wado`\n</stderr>\n<stdout>\n[661ms] 0/2 files (0%) · 0 tests, 0 failed\n\ncompile: 2 ok, 0 failed  [cpu: 4.75s]\nload:    2 ok, 0 failed  [cpu: 377ms]\ntest:    36 passed, 0 failed  [cpu: 67ms]\nwall:    4.73s\n</stdout>",
+            "turn": 6,
+            "bytes": 464
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/server_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/server_test.wado`\n</stderr>\n<stdout>\n[626ms] 0/1 files (0%) · 0 tests, 0 failed\n[5.63s] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 7.81s]\nload:    1 ok, 0 failed  [cpu: 496ms]\ntest:    23 passed, 0 failed  [cpu: 1.17s]\nwall:    9.29s\n</stdout>",
+            "turn": 7,
+            "bytes": 467
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 3238,
+          "cache_creation_input_tokens": 26957,
+          "cache_read_input_tokens": 177074,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001316,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 649,
+              "cache_creation_input_tokens": 12466,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.211181981,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 392,
+              "cache_creation_input_tokens": 2115,
+              "cache_read_input_tokens": 16921,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.855048925,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 207,
+              "cache_creation_input_tokens": 636,
+              "cache_read_input_tokens": 19036,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.606499625,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1235,
+              "cache_creation_input_tokens": 7393,
+              "cache_read_input_tokens": 19672,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.061671294,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 1380,
+              "cache_read_input_tokens": 27065,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.512531507,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 282,
+              "cache_creation_input_tokens": 2027,
+              "cache_read_input_tokens": 28445,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.344857887,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 139,
+              "cache_creation_input_tokens": 536,
+              "cache_read_input_tokens": 30472,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.723006299,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 231,
+              "cache_creation_input_tokens": 404,
+              "cache_read_input_tokens": 31008,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 13: package-websocket/tests/handshake_test.wado:329 , package-websocket/tests/server_test.wado:304 , package-websocket/tests/server_test.wado:501 test \"a client answered only once the program's own wait ends leaves the others served meanwhile\", package-websocket/tests/server_test.wado:251 test \"a client that never reads stalls no other, and its cutoff ends its connection\", package-websocket/tests/sha1_test.wado:1 , package-websocket/tests/readme_test.wado:1 , package-websocket/tests/server_test.wado:167 fn client, package-websocket/tests/server_test.wado:202 fn echo_until_done, package-websocket/tests/server_test.wado:283 test \"a client that leaves more than its backlog unread is cut off\", package-websocket/tests/handshake_test.wado:29 fn with_field, package-websocket/tests/server_test.wado:48 struct Peer",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 18,
+        "calls": [
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 765
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 20329
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/frame.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13356
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn floor_char_boundary",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8199
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 36345
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)continue|fn accept|fn rest|fn response",
+              "path": "package-websocket/src/handshake.wado",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 5137
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tests/server_test.wado",
+              "offset": 70,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 8104
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn unmasked|fn shown",
+              "path": "package-websocket/tests/server_test.wado",
+              "output_mode": "content",
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1352
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/mise.toml"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 973
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "copied|copies",
+              "path": "package-websocket",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 16
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/TODO.md"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1201
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/connection_test.wado",
+                "package-websocket/tests/frame_test.wado",
+                "package-websocket/tests/server_test.wado"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/connection_test.wado package-websocket/tests/frame_test.wado package-websocket/tests/server_test.wado`\n</stderr>\n<stdout>\n[869ms] 0/3 files (0%) · 0 tests, 0 failed\n[5.87s] 2/3 files (66%) · 39 tests, 0 failed · ETA ~3s\n\ncompile: 3 ok, 0 failed  [cpu: 13.53s]\nload:    3 ok, 0 failed  [cpu: 902ms]\ntest:    62 passed, 0 failed  [cpu: 1.20s]\nwall:    10.34s\n</stdout>",
+            "turn": 10,
+            "bytes": 567
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "error_len",
+              "path": "wado-compiler/lib/core",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 4844
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "matches \\{[^}]*\\|[^}]*&&",
+              "path": "docs",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)or-pattern|guard.*\\|.*alternative|alternatives.*guard",
+              "path": "docs/spec.md",
+              "output_mode": "content",
+              "-C": 3,
+              "head_limit": 60
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 13,
+            "bytes": 96
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(?i)or-pattern|\\| B && |guard applies",
+              "path": "docs",
+              "output_mode": "content",
+              "-C": 4,
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 3798
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\| [A-Za-z_:]+\\([a-z_]+\\) &&",
+              "path": "docs",
+              "output_mode": "content",
+              "-C": 3,
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 16
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/tests/connection_test.wado",
+              "limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 172
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-websocket/tests/probe_test.wado",
+              "content": "use { Connection, Event, Frame, FrameDecoder, Limits, Opcode, Sender } from \"../src/lib.wado\";\n\nvariant P {\n    R([i32, i32]),\n    W([i32, i32]),\n    O(i32),\n}\n\ntest \"or guard\" {\n    let p = P::R([5, 2]);\n    assert !(p matches { R([_, owner]) | W([_, owner]) && owner == 1 });\n}\n\nfn from_client(fin: bool, opcode: Opcode, payload: ByteList) -> ByteList {\n    return Frame { fin, opcode, payload }.encode_masked(0x12345678);\n}\n\nfn drain(connection: &mut Connection) -> List<Event> {\n    let mut events: List<Event> = [];\n    while let Some(event) = connection.next() {\n        events.push(event);\n    }\n    return events;\n}\n\ntest \"byte by byte fragmented text\" {\n    let mut connection = Connection::new(Limits {});\n    let mut input = from_client(false, Opcode::Text, [0x61, 0xE2] as ByteList);\n    input.extend(&from_client(true, Opcode::Continuation, [0x82, 0xAC] as ByteList));\n    input.extend(&from_client(true, Opcode::Text, [0xC3, 0xA9, 0x62] as ByteList));\n    let mut events: List<Event> = [];\n    for let i of 0..<input.len() {\n        connection.push(&([input[i]] as ByteList));\n        events.extend(&drain(&mut connection));\n    }\n    assert events.len() == 2;\n    assert events[0] matches { Message(Text(t)) && t == \"a€\" };\n    assert events[1] matches { Message(Text(t)) && t == \"éb\" };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 45
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/probe_test.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/probe_test.wado`\n[00:00:00.2517] ./package-websocket/tests/probe_test.wado:1:33: warning: import `FrameDecoder` is never used\n[00:00:00.2517] ./package-websocket/tests/probe_test.wado:1:63: warning: import `Sender` is never used\n</stderr>\n<stdout>\n[626ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 1.39s]\nload:    1 ok, 0 failed  [cpu: 75ms]\ntest:    2 passed, 0 failed  [cpu: 9ms]\nwall:    2.10s\n</stdout>",
+            "turn": 17,
+            "bytes": 630
+          }
+        ],
+        "usage": {
+          "input_tokens": 38,
+          "output_tokens": 21653,
+          "cache_creation_input_tokens": 76610,
+          "cache_read_input_tokens": 1017289,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001472,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 101,
+              "cache_creation_input_tokens": 12960,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.431918351,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 117,
+              "cache_creation_input_tokens": 431,
+              "cache_read_input_tokens": 17415,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.63512274,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1770,
+              "cache_creation_input_tokens": 13463,
+              "cache_read_input_tokens": 17846,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.387617638,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 86,
+              "cache_creation_input_tokens": 5770,
+              "cache_read_input_tokens": 31309,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.739586456,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 7558,
+              "cache_creation_input_tokens": 13627,
+              "cache_read_input_tokens": 37079,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 101.382500871,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 318,
+              "cache_creation_input_tokens": 9678,
+              "cache_read_input_tokens": 50706,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 107.541903682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 173,
+              "cache_creation_input_tokens": 4139,
+              "cache_read_input_tokens": 60384,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.535166634,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1923,
+              "cache_creation_input_tokens": 676,
+              "cache_read_input_tokens": 64523,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 132.66886301,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 58,
+              "cache_creation_input_tokens": 1932,
+              "cache_read_input_tokens": 65199,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 134.772148916,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 262,
+              "cache_creation_input_tokens": 504,
+              "cache_read_input_tokens": 67131,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 149.404502192,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3449,
+              "cache_creation_input_tokens": 567,
+              "cache_read_input_tokens": 67635,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 184.026728856,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2872,
+              "cache_creation_input_tokens": 5705,
+              "cache_read_input_tokens": 68202,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 214.108021025,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 175,
+              "cache_creation_input_tokens": 2881,
+              "cache_read_input_tokens": 73907,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 217.231439999,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 159,
+              "cache_creation_input_tokens": 224,
+              "cache_read_input_tokens": 76788,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 219.92429805,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 307,
+              "cache_creation_input_tokens": 1887,
+              "cache_read_input_tokens": 77012,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 224.217330217,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 282,
+              "cache_creation_input_tokens": 316,
+              "cache_read_input_tokens": 78899,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 228.780472226,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1081,
+              "cache_creation_input_tokens": 369,
+              "cache_read_input_tokens": 79215,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 241.118650218,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 962,
+              "cache_creation_input_tokens": 1481,
+              "cache_read_input_tokens": 79584,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 14: package-websocket/tests/connection_test.wado:130 test \"a server-started close ends when the client answers\", package-websocket/tests/server_test.wado:304 test \"a client cut off by a send is read until it closes its side\", package-websocket/tests/connection_test.wado:226 test \"a Close with a one-byte body or a reserved code fails with 1002\", package-websocket/tests/frame_test.wado:70 test \"the payload of a frame still arriving is offered unmasked, from where it is asked\", package-websocket/tests/server_test.wado:476 fn queued, package-websocket/tests/server_test.wado:622 test \"a connection that fails is reported with its reason, and its TCP connection closed\", package-websocket/tests/connection_test.wado:62 test \"a message in many small fragments costs its size, not its square\", package-websocket/tests/connection_test.wado:167 test \"text fails with 1007 at the fragment that breaks UTF-8, before the message ends\", package-websocket/tests/connection_test.wado:87 test \"a control frame between fragments is handled at once\", package-websocket/tests/connection_test.wado:259 test \"a frame or message past the limits fails with 1009\", package-websocket/tests/connection_test.wado:273 test \"a frame that would pass the message limit fails with 1009 once its header arrives\", package-websocket/tests/server_test.wado:58 fn connect, package-websocket/tests/server_test.wado:566 fn continued, package-websocket/tests/frame_test.wado:87 test \"a frame breaking the framing rules is refused\", package-websocket/tests/connection_test.wado:322 test \"the codes an endpoint may send\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**/*.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 542
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 20329
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/frame.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13356
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "backlog|CutOff|fn send_data|fn accept|contract",
+              "path": "package-websocket/src/server.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1255
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado",
+              "offset": 100,
+              "limit": 560
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 26514
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "mise",
+              "args": [
+                "tasks"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\nbenchmark-all                  Run all benchmarks\nbenchmark-baseline             Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)\nbenchmark-cbor                 Run cbor ser/de benchmark (serde_cbor vs Wado core:cbor) over twitter/canada/catalog\nbenchmark-fts                  Run fts benchmark\nbenchmark-gale-gen             Run gale-gen benchmark (Gale generator throughput over the Rust grammar)\nbenchmark-gale-highlight-html  Run gale-highlight-html benchmark (HTML with embedded CSS/JS)\nbenchmark-http-routing         Run http-routing benchmark (wado serve vs Hono on Node.js and Bun vs Axum)\nbenchmark-json-canada          Run json-canada benchmark\nbenchmark-json-catalog         Run json-catalog benchmark\nbenchmark-json-twitter         Run json-twitter benchmark\nbenchmark-mandelbrot           Run mandelbrot benchmark\nbenchmark-microgpt             Run microgpt benchmark\nbenchmark-re                   Run re benchmark (regular expression search: Re vs Node's RegExp)\nbenchmark-sieve                Run sieve benchmark\nbenchmark-sqlite-parse         Run sqlite-parse benchmark\nbenchmark-stdlib-arms          Build the `dist` compilers of the fork point and HEAD into scratchpad/wado-{base,head} for a stdlib A/B, and print the fork\nbenchmark-syntax-highlight     Run syntax-highlight benchmark\nbenchmark-update-readme        Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/\nbenchmark-zlib                 Run zlib benchmark\nbuild                          Check Rust crates (host + wasm32 targets)\nbuild-wado-lsp-wasm            Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/\nbuild-wado-lsp-wasm-rust       Build the wado-lsp wasm32-wasip1 binary (-Os) into wado-vscode/out/ (Rust only)\nbuild-wasmtime                 Build the wasmtime CLI from vendor/wasmtime (matches the embedded crate version)\ncheck                          Run the corpus checks that finish in seconds\ncheck-deps                     Fail if wasm-tools crates drift off wasmtime's generation (duplicate 0.x trees)\ncheck-gale-runtime             Fail if Gale's inlined runtime holds a comment, which every generated parser would copy\ncheck-grammar                  Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus\ncheck-highlight                Fail if Wado.g4 and the compiler's classifier colour the corpus differently\ncheck-highlight-vocab          Fail if the Gale highlight query drifts from the compiler's syntax registries\ncheck-minted-names             Fail if a compiler source outside name.rs formats a minted name\ncheck-reference-shape          Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline\ncheck-review-filters           Fail if a generated or vendored path is not filtered out of code review\ncheck-rust-paths               Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item\ncheck-spec-examples            Fail if a `wado` block in the specification does not quote an e2e fixture or a source file\ncheck-unit-graph               Fail if a build that starts from another's target/ would recompile a unit of it: CI's handoffs, and a session's `cargo build` over the shared cache\ncheck-wadopoet-vocabulary      Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude\nclean                          Clean all build artifacts\nclean-wado-vscode-dev          Remove wado-vscode development symlink\nclippy                         Run clippy checks\nclippy-fix                     Run clippy auto-fix\ncloudflare-build               Compile a Wado service and transpile it for the Cloudflare Worker\ncloudflare-dev                 Serve the Cloudflare Worker locally (run cloudflare-build first)\ndoc-stdlib                     Generate stdlib reference docs (one file per core module, combined wasi)\neddy-review                    Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)\nemi-calibrate                  Calibrate the EMI corpus: inject an empty `builtin::black_box(false)` guard, as a branch and as a loop, at every statement boundary of every e2e fixture, stdlib test module, example, and package and benchmark test, and keep the ones whose output is unmoved. Writes target/emi/{corpus,calibration}.txt. Knobs: WADO_EMI_JOBS, WADO_EMI_FILTER, WADO_EMI_ROOTS (fixtures,stdlib,example,package-cm-catalog,package-jade,package-marl,benchmark), WADO_EMI_LEVELS (O0,O1,O2,Os,O3), WADO_EMI_SHARD (k/n), WADO_EMI_LIMIT, WADO_EMI_OUT.\nemi-mutate                     Mutate the calibrated EMI corpus: at every statement boundary, behind an undecidable guard in each shape the source was calibrated for, write to, read, and take a reference to every binding in scope, then report any source whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/mutation.txt and the reduced mutants under target/emi/findings/.\nemi-profile                    Compile the calibrated EMI corpus under profiles: each test-world source, and its empty-guard mutants, under the profile its tests record and WADO_EMI_PROFILES random ones (default 2), then report any whose output moves. Reads target/emi/corpus.txt, so run emi-calibrate first. Writes target/emi/profile.txt and each finding's program and reduced profile under target/emi/findings/.\nextract-gale-descriptors       Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)\nformat                         Format Rust, Markdown, and Wado files\nformat-md                      Format Markdown files\nformat-rust                    Format Rust files\nformat-wado                    Format Wado files\ngen-affine-matrix              Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in\nghcr-login                     Write ghcr.io auth into ~/.docker/config.json from a GitHub token (cloud GITHUB_TOKEN / local gh keyring)\nhello                          Compile example/hello.wado to WAT and Wasm\nhello-run                      Run example/hello.wado\nhello-run-wasmtime             Compile and run hello.wado directly with wasmtime\ninstall-wado-vscode-dev        Install wado-vscode extension for development\njco-bench                      Benchmark a Wado program on Node via jco (compile -f no-wide-arithmetic, transpile, self-time 3x)\njco-deps                       Install the released jco for the vendor-free pipeline (tools/jco)\njco-hello-released             Compile, transpile (released jco), and run example/hello.wado on Node\njco-transpile-released         Transpile a Wado .wasm component to JS via the released jco\nlean-translate                 Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms\nlean-zlib-check                Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]\nlist-rust-paths                List the inline `crate::` / `super::` paths the named Rust files carry\nlist-todo                      List E2E test fixtures whose module or tests are marked #![TODO] / #[TODO]\nloam-onnx-node                 Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime\nloam-oracle-generate           Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU\nloam-oracle-operators          Rewrite Loam's operator conformance cases and what onnxruntime computes from them\nloam-oracle-semantics          Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them\nloam-oracle-tiny-gpt2          Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer\nloam-oracle-tokenize           Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts\nloam-ort-inspect               Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run\nloam-schema                    Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation\non-task-done                   Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test\non-task-started                Install project development tools\noracle-gale                    Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)\noracle-gale-regen              Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)\noracle-gale-selftest           Check the ANTLR4 oracle's answers and refusals against the corpus grammars\noracle-gale-typescript         List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's\noracle-re                      Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)\nplayground-web-build           Build the client-side browser playground assets into wado-playground/web/\nplayground-web-package         Package the built playground runtime into wado-playground/web/wado-playground-web.tar.gz (the site consumes this release asset)\nplayground-web-serve           Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)\nplayground-web-test            Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)\nplayground-web-test-node       Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)\nrelease-build                  Build the wado CLI with the release profile (LTO, fully optimized)\nreport-const-regions           Count the compile-time regions that survive optimization, by cause\nreport-wasm-size               Build all languages and report Wasm sizes\nreport-webidl-coverage         Count what wado-from-idl leaves unbound, by cause, over every interface a page reaches\nrill-todo-demo                 Build package-rill's to-do example, and serve it on http://127.0.0.1:8089\nrill-todo-site                 Build package-rill's to-do example as a static site into build/rill-todo\nsetup-git                      Configure the git merge driver the regenerated baselines use\nsuite-jade                     Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite\nsync-onnx-data                 Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule\nsync-proto-corpus              Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules\nsync-vendor                    Sync vendor submodules (wasmtime pinned to Cargo.lock, others to latest)\ntest                           Check the spec examples, then run Rust crate tests\ntest-cov                       Run tests with coverage\ntest-cov-html                  Run tests with coverage (HTML report)\ntest-e2e                       Run the compiler's e2e fixtures at O2: the check for a compiler change\ntest-e2e-level                 Run the compiler's e2e fixtures at one other optimization level: O0, O1, O3 or Os; CI runs each, the development cycle none\ntest-exe                       Link example/hello.wado into a native executable with `wado exe` and run it\ntest-format                    Run formatter invariant tests over the fixtures + stdlib corpus: idempotency, AST round-trip, and no comment drop. The corpus is not reformatted in place (fixtures double as parser tests), but it is the richest edge-case input.\ntest-fuel                      Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json\ntest-gale-o2                   Run package-gale tests with -O2\ntest-hooks                     Run the Claude Code hook tests\ntest-log-levels                Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs\ntest-pjrt                      Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned\ntest-stdlib                    Run the stdlib (wado-compiler/lib) tests at one optimization level: O0, O1, O2, O3 or Os (default O2); later arguments go to `wado test`\ntest-stdlib-coverage           Run the stdlib tests under coverage at one optimization level (default O2) and fail on any difference from tools/stdlib-coverage.json\ntest-wado                      Run Wado module tests; arguments go to `wado test`\ntest-wado-vscode               Run wado-vscode tests\ntest-web-glue                  Run example/web-browser on Node against jsdom, through package-web's glue\ntest262-re                     Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests\nupdate-baselines               Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again\nupdate-bundled                 Rebuild bundled libm Wasm module\nupdate-bundled-icu             Rebuild the bundled ICU component\nupdate-docs-index              Regenerate the index of docs/README.md from the titles of the docs\nupdate-fuel                    Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json\nupdate-golden-fixtures         Regenerate WIR golden fixtures\nupdate-golden-format-fixtures  Regenerate format fixture golden files (clean, NIR, lower, optimize, WIR, WAT)\nupdate-package-pjrt            Regenerate wado-run-pjrt's Wado bindings from its WIT (the facade src/pjrt.wado is hand-written)\nupdate-package-web             Regenerate package-web's DOM bindings and glue from the vendored WebIDL snapshot\nupdate-rust-paths-baseline     Record the inline paths each Rust file still carries, ratcheting the baseline down\nupdate-stdlib-core-wit         Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)\nupdate-stdlib-wasi             Regenerate wasi stdlib from WIT files\nupdate-wado-vscode-grammar     Regenerate wado-vscode syntax files from syntax.rs\nupdate-wadopoet-vocabulary     Regenerate package-wadopoet/src/vocabulary.wado from the compiler's keywords and prelude\nupdate-webidl-snapshot         Re-snapshot the WebIDL slice from @webref/idl into package-web/idl/dom.webidl.json\nwatch-wado-lsp-wasm            Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh\nweb-browser-demo               Build example/web-browser and serve it on http://127.0.0.1:8089\nwebidl-deps                    Install @webref/idl for the WebIDL snapshot (tools/webidl)\nwindrow                        Run Windrow, which reports code alike up to renamed names and changed literals\n</stdout>",
+            "turn": 5,
+            "bytes": 15215
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-websocket/tests/zz_probe_test.wado",
+              "content": "use { Connection, Limits, Event, Message, Frame, Opcode } from \"../src/lib.wado\";\n\nfn from_client(fin: bool, opcode: Opcode, payload: ByteList) -> ByteList {\n    return Frame { fin, opcode, payload }.encode_masked(0x12345678);\n}\n\nfn first_closed_code(input: &ByteList) -> i32 {\n    let mut c = Connection::new(Limits {});\n    c.push(input);\n    while let Some(e) = c.next() {\n        if let Closed(cl) = e {\n            return cl.code as i32;\n        }\n    }\n    return 0;\n}\n\ntest \"probe truncated invalid prefixes fail early\" {\n    for let p of [[0xF4, 0x90] as ByteList, [0xED, 0xA0] as ByteList, [0xE0, 0x80] as ByteList, [0xF5] as ByteList, [0xC0] as ByteList] as List<ByteList> {\n        let code = first_closed_code(&from_client(false, Opcode::Text, p));\n        assert code == 1007, `${p:?} ${code}`;\n    }\n}\n\ntest \"probe partial arrival invalid\" {\n    let full = from_client(true, Opcode::Text, [0x61, 0xF4, 0x90, 0x80, 0x80, 0x62] as ByteList);\n    let part = full.slice(0, 6 + 3).to_list() as ByteList;\n    let code = first_closed_code(&part);\n    assert code == 1007, `${code}`;\n}\n\ntest \"probe ping inside fragmented text then continuation\" {\n    let mut input = from_client(false, Opcode::Text, [0xC3] as ByteList);\n    input.extend(&from_client(true, Opcode::Ping, [] as ByteList));\n    input.extend(&from_client(true, Opcode::Continuation, [0xA9] as ByteList));\n    let mut c = Connection::new(Limits {});\n    c.push(&input);\n    let mut got = false;\n    while let Some(e) = c.next() {\n        if e matches { Message(Text(t)) && t == \"é\" } { got = true; }\n        if let Closed(cl) = e { assert false, `${cl.code}`; }\n    }\n    assert got;\n}\n\ntest \"probe partial continuation byte by byte\" {\n    let mut input = from_client(false, Opcode::Text, [0x61] as ByteList);\n    input.extend(&from_client(true, Opcode::Continuation, [0xC3, 0xA9, 0x62] as ByteList));\n    let mut c = Connection::new(Limits {});\n    let mut got = false;\n    for let b of input.iter_ref() {\n        c.push(&([*b] as ByteList));\n        while let Some(e) = c.next() {\n            if e matches { Message(Text(t)) && t == \"aéb\" } { got = true; }\n            if let Closed(cl) = e { assert false, `${cl.code}`; }\n        }\n    }\n    assert got;\n}\n\ntest \"probe text partial then binary-continuation\" {\n    // A Binary message fragmented, then its continuation arrives partially with bytes invalid as UTF-8.\n    let mut input = from_client(false, Opcode::Binary, [0xFF] as ByteList);\n    input.extend(&from_client(true, Opcode::Continuation, [0xFF, 0xFF] as ByteList));\n    let mut c = Connection::new(Limits {});\n    let mut got = false;\n    for let b of input.iter_ref() {\n        c.push(&([*b] as ByteList));\n        while let Some(e) = c.next() {\n            if e matches { Message(Binary(_)) } { got = true; }\n            if let Closed(cl) = e { assert false, `${cl.code}`; }\n        }\n    }\n    assert got;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 48
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/lib.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1121
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/zz_probe_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/zz_probe_test.wado`\n[00:00:00.2522] ./package-websocket/tests/zz_probe_test.wado:1:27: warning: import `Event` is never used\n[00:00:00.2522] ./package-websocket/tests/zz_probe_test.wado:1:34: warning: import `Message` is never used\n</stderr>\n<stdout>\n[621ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 1.47s]\nload:    1 ok, 0 failed  [cpu: 85ms]\ntest:    5 passed, 0 failed  [cpu: 19ms]\nwall:    2.19s\n</stdout>",
+            "turn": 7,
+            "bytes": 634
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 7134,
+          "cache_creation_input_tokens": 50194,
+          "cache_read_input_tokens": 254435,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001339,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 568,
+              "cache_creation_input_tokens": 12909,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.3344733,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 117,
+              "cache_creation_input_tokens": 801,
+              "cache_read_input_tokens": 17364,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.616324222,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1487,
+              "cache_creation_input_tokens": 13463,
+              "cache_read_input_tokens": 18165,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.169543325,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 1954,
+              "cache_read_input_tokens": 31628,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.22577583,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2464,
+              "cache_creation_input_tokens": 9904,
+              "cache_read_input_tokens": 33582,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.154431574,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2031,
+              "cache_creation_input_tokens": 8063,
+              "cache_read_input_tokens": 43486,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 72.317827002,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 108,
+              "cache_creation_input_tokens": 2657,
+              "cache_read_input_tokens": 51549,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 77.44533086,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 256,
+              "cache_creation_input_tokens": 443,
+              "cache_read_input_tokens": 54206,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 15: package-websocket/tests/server_test.wado:588 fn close_chat_at_once, package-websocket/tests/server_test.wado:359 test \"a cutoff sends the FIN at once, even after a write that already settled\", package-websocket/tests/server_test.wado:650 test \"a message larger than the backlog goes out whole\", package-websocket/tests/connection_test.wado:50 test \"a message split into fragments arrives whole, and the next frame starts a new one\", package-websocket/tests/connection_test.wado:192 test \"a message is answered before the frame after it is read\", package-websocket/tests/frame_test.wado:29 test \"a fragmented unmasked text message\", package-websocket/tests/server_test.wado:382 test \"a client that never answers this end's Close is dropped once the close timeout passes\", package-websocket/tests/server_test.wado:409 test \"a client of one server named to another breaks the contract\", package-websocket/tests/server_test.wado:431 fn half_closed, package-websocket/tests/server_test.wado:610 fn unmasked, package-websocket/tests/server_test.wado:638 fn receive_one, package-websocket/tests/frame_test.wado:59 test \"a frame split anywhere is read once the rest arrives\", package-websocket/tests/handshake_test.wado:284 test \"a Sec-WebSocket-Key that is missing, repeated or not 16 bytes of base64 is refused\", package-websocket/tests/server_test.wado:240 fn accept_stalled, package-websocket/tests/connection_test.wado:77 test \"bytes split anywhere arrive as the same messages\", package-websocket/tests/connection_test.wado:243 test \"a continuation with no message, or a message inside one, fails with 1002\", package-websocket/tests/connection_test.wado:343 test \"a ping past 125 bytes breaks the contract\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 11,
+        "calls": [
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/src/*.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 205
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 20329
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/frame.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 13356
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 36345
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\| [A-Za-z_:]+\\(.*\\) &&|or-pattern.*&&|`\\|` .*`&&`",
+              "path": "docs",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 349
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "&&",
+              "path": "docs/spec-patterns.md",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 770
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/spec-patterns.md",
+              "offset": 225,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3879
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 35713
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/connection_test.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/connection_test.wado`\n</stderr>\n<stdout>\n[627ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 2.77s]\nload:    1 ok, 0 failed  [cpu: 228ms]\ntest:    29 passed, 0 failed  [cpu: 76ms]\nwall:    3.68s\n</stdout>",
+            "turn": 9,
+            "bytes": 426
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "scratch_orguard_test.wado",
+              "content": "variant P {\n    A([i32, i32]),\n    B([i32, i32]),\n}\n\ntest \"or guard\" {\n    let a = P::A([1, 5]);\n    let b = P::B([1, 5]);\n    assert !(a matches { A([_, owner]) | B([_, owner]) && owner == 7 });\n    assert !(b matches { A([_, owner]) | B([_, owner]) && owner == 7 });\n    assert a matches { A([_, owner]) | B([_, owner]) && owner == 5 };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 31
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "scratch_orguard_test.wado"
+              ],
+              "timeout": 300
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test scratch_orguard_test.wado`\n</stderr>\n<stdout>\n[624ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 398ms]\nload:    1 ok, 0 failed  [cpu: 3ms]\ntest:    1 passed, 0 failed  [cpu: 4ms]\nwall:    1.03s\n</stdout>",
+            "turn": 10,
+            "bytes": 403
+          }
+        ],
+        "usage": {
+          "input_tokens": 24,
+          "output_tokens": 13962,
+          "cache_creation_input_tokens": 70898,
+          "cache_read_input_tokens": 440705,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00001929,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 126,
+              "cache_creation_input_tokens": 13301,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.176275909,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 60,
+              "cache_creation_input_tokens": 218,
+              "cache_read_input_tokens": 17756,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.150514237,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1594,
+              "cache_creation_input_tokens": 8012,
+              "cache_read_input_tokens": 17974,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.650835684,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 929,
+              "cache_creation_input_tokens": 6944,
+              "cache_read_input_tokens": 25986,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.96607779,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3142,
+              "cache_creation_input_tokens": 14470,
+              "cache_read_input_tokens": 32930,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.960123607,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 129,
+              "cache_creation_input_tokens": 3300,
+              "cache_read_input_tokens": 47400,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.474763141,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 102,
+              "cache_creation_input_tokens": 481,
+              "cache_read_input_tokens": 50700,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.273474879,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 187,
+              "cache_creation_input_tokens": 1666,
+              "cache_read_input_tokens": 51181,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.775857558,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4152,
+              "cache_creation_input_tokens": 14697,
+              "cache_read_input_tokens": 52847,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 122.144775903,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3126,
+              "cache_creation_input_tokens": 4388,
+              "cache_read_input_tokens": 67544,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 156.32055361,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 415,
+              "cache_creation_input_tokens": 3421,
+              "cache_read_input_tokens": 71932,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 16: package-websocket/tests/connection_test.wado:101 test \"a client's Close is echoed with its code\", package-websocket/tests/connection_test.wado:182 test \"text fails with 1007 at the bytes that break UTF-8, before their frame ends\", package-websocket/tests/connection_test.wado:296 test \"nothing is read after the connection fails\", package-websocket/tests/connection_test.wado:306 test \"the server's messages are each one final frame with their opcode\", package-websocket/tests/frame_test.wado:49 test \"a 256-byte payload takes the 16-bit length, and a 64 KiB one the 64-bit\", package-websocket/tests/handshake_test.wado:215 test \"a Host that is missing, repeated or invalid is refused\", package-websocket/tests/server_test.wado:38 fn head_end, package-websocket/tests/server_test.wado:324 test \"a client cut off by the Pong that answers its Ping is reported cut off\", package-websocket/tests/server_test.wado:372 test \"a Close whose echo is never written is not a clean close\", package-websocket/tests/server_test.wado:421 fn oversized, package-websocket/tests/server_test.wado:556 test \"waiting while every client waits for an answer and the program hands over nothing breaks the contract\", package-websocket/tests/connection_test.wado:204 test \"a code point split across fragments arrives whole\", package-websocket/tests/connection_test.wado:287 test \"bytes after the close are ignored\", package-websocket/tests/server_test.wado:193 fn done, package-websocket/tests/server_test.wado:459 fn silent, package-websocket/tests/connection_test.wado:152 test \"a long close reason is cut at a character boundary\", package-websocket/tests/frame_test.wado:41 test \"a ping and its masked pong\", package-websocket/tests/server_test.wado:232 test \"a client's handshake, message, ping and close are each answered\", package-websocket/tests/server_test.wado:443 test \"a request head the client half-closes behind is answered\", package-websocket/tests/connection_test.wado:331 test \"a server closing with 1010, which only a client sends, breaks the contract\", package-websocket/tests/connection_test.wado:337 test \"a server closing with 1005, which names a Close without a code, breaks the contract\", package-websocket/tests/handshake_test.wado:45 fn with_line",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "A deadline is computed as `MonotonicClock::now() + timeout` in u64 with no bound, so a very large `handshake_timeout` or `close_timeout` overflows instead of meaning 'effectively never'.",
+            "detail": "`Server::deadline` returns `MonotonicClock::now() + timeout as Mark`. `Mark` and `Duration` are both `u64`. `listen` checks no upper bound on either timeout. A program that passes something like `Limits { handshake_timeout: u64::MAX }` to turn the timeout off will either trap on the addition or wrap to a mark in the past. If it wraps, `expire` drops every new client at the first timer as past its deadline, so connections are lost right after they are accepted. To see it, call `listen(loopback(0), Limits { handshake_timeout: 0xFFFF_FFFF_FFFF_FFFF })` and connect once. I have not run this, so I can't say whether it traps or wraps. A saturating add, or a contract that bounds the timeouts, would fix it.",
+            "line": 0
+          },
+          {
+            "file": "package-websocket/src/server.wado",
+            "summary": "`listen` checks `max_head`, `max_frame`, `max_backlog` and `max_clients`, but not `max_message`, so a negative `max_message` is accepted and every data frame then fails with 1009.",
+            "detail": "`Connection::admit` refuses a frame when `len > self.max_message - self.data.len()`. If `max_message` is negative, every data frame is refused, even an empty one, and every connection fails with MESSAGE_TOO_BIG on its first message. `listen` has contracts for the other limits but none for this one, so the misconfiguration goes unreported at startup, and the tests of `listen`'s contracts (negative backlog, `max_frame` 64, `max_clients` 0) don't try it. To see it, call `listen(loopback(0), Limits { max_message: -1 })`, connect, and send any text frame: the client gets Close 1009.",
+            "line": 0
+          }
+        ],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "package-websocket/**/*.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 542
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/frame.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13356
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/handshake.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 35713
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/connection.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 20329
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/server.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 36345
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-websocket/src/sha1.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2742
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-websocket/tests/connection_test.wado",
+                "package-websocket/tests/frame_test.wado",
+                "package-websocket/tests/handshake_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-websocket/tests/connection_test.wado package-websocket/tests/frame_test.wado package-websocket/tests/handshake_test.wado`\n</stderr>\n<stdout>\n[876ms] 0/3 files (0%) · 0 tests, 0 failed\n\ncompile: 3 ok, 0 failed  [cpu: 9.47s]\nload:    3 ok, 0 failed  [cpu: 698ms]\ntest:    70 passed, 0 failed  [cpu: 107ms]\nwall:    5.48s\n</stdout>",
+            "turn": 6,
+            "bytes": 511
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^pub type (Mark|Duration)|type Mark|type Duration",
+              "path": "wado-compiler/lib",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 142
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 9040,
+          "cache_creation_input_tokens": 61488,
+          "cache_read_input_tokens": 302679,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001078,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 249,
+              "cache_creation_input_tokens": 10751,
+              "cache_read_input_tokens": 4455,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.836388232,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 118,
+              "cache_creation_input_tokens": 482,
+              "cache_read_input_tokens": 15206,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.037260461,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 402,
+              "cache_creation_input_tokens": 20022,
+              "cache_read_input_tokens": 15688,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.373446176,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 860,
+              "cache_creation_input_tokens": 8354,
+              "cache_read_input_tokens": 35710,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.230835132,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4555,
+              "cache_creation_input_tokens": 14401,
+              "cache_read_input_tokens": 44064,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.020256291,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 218,
+              "cache_creation_input_tokens": 5837,
+              "cache_read_input_tokens": 58465,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 78.254476931,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1071,
+              "cache_creation_input_tokens": 487,
+              "cache_read_input_tokens": 64302,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.802240119,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1567,
+              "cache_creation_input_tokens": 1154,
+              "cache_read_input_tokens": 64789,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 17: package-websocket/tests/server_test.wado:451 test \"a request head past the limit is refused\", package-websocket/tests/server_test.wado:468 test \"a client that sends no request head in time is dropped unanswered\", package-websocket/tests/server_test.wado:493 test \"a client past the most the server holds waits until one leaves\", package-websocket/tests/server_test.wado:580 test \"a request that expects 100-continue gets it before the 101\", package-websocket/tests/server_test.wado:602 test \"a client that closes its side right after its Close gets the echo, and what follows is discarded\", package-websocket/tests/connection_test.wado:43 fn close_sent, package-websocket/tests/connection_test.wado:160 test \"text that is not UTF-8 fails the connection with 1007\", package-websocket/tests/connection_test.wado:213 test \"text whose last code point is cut short fails with 1007\", package-websocket/tests/connection_test.wado:220 test \"a close reason that is not UTF-8 fails the connection with 1007\", package-websocket/tests/connection_test.wado:253 test \"an unmasked frame fails with 1002\", package-websocket/tests/frame_test.wado:100 test \"a payload past the limit is refused before it arrives\", package-websocket/tests/frame_test.wado:106 test \"a length near the largest limit waits for its payload\", package-websocket/tests/handshake_test.wado:186 test \"a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served\", package-websocket/tests/handshake_test.wado:255 test \"Upgrade and Connection are token lists, matched case-insensitively\", package-websocket/tests/handshake_test.wado:87 test \"empty lines before the request line are ignored, and a bare LF ends a line\", package-websocket/tests/handshake_test.wado:391 test \"refusing with 401, whose challenge the refusal cannot write, breaks the contract\", package-websocket/tests/handshake_test.wado:396 test \"refusing with a status that is no error breaks the contract\", package-websocket/tests/server_test.wado:227 global CHAT, package-websocket/tests/server_test.wado:394 test \"a negative backlog breaks listen's contract\", package-websocket/tests/server_test.wado:399 test \"limits too small for a control frame break listen's contract\", package-websocket/tests/server_test.wado:404 test \"no room for any client breaks listen's contract\", package-websocket/tests/connection_test.wado:39 fn closed_with, package-websocket/tests/handshake_test.wado:50 fn text, package-websocket/tests/handshake_test.wado:54 test \"the accept key of RFC 6455 §4.2.2's example\", package-websocket/tests/handshake_test.wado:153 test \"an unknown field is ignored\", package-websocket/tests/server_test.wado:30 fn handshake, package-websocket/tests/server_test.wado:34 fn masked, package-websocket/tests/server_test.wado:163 fn shown, package-websocket/tests/sha1_test.wado:33 test \"the empty input\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "`deadline` computes `MonotonicClock::now() + timeout` in u64 with no overflow check or bound, so a very large `handshake_timeout` or `close_timeout` wraps (or traps) and clients are dropped at once.",
+        "detail": "`Server::deadline` returns `MonotonicClock::now() + timeout as Mark`, where `Mark` and `Duration` are both u64. `listen` puts no contract on `handshake_timeout` or `close_timeout`. A program may set one of them to something like `u64::MAX` to mean \"never time out\". The sum then either traps or wraps to a mark in the past. If it wraps, `wake_at` starts a timer that fires at once. `expire` sees `deadline > now` as false and removes the client. A head still arriving gets no answer, and a closing client is reported as an unclean 1006 close. To reproduce: `listen(loopback(0), Limits { handshake_timeout: 0xFFFF_FFFF_FFFF_FFFF })`, then connect once. A saturating add, or a contract that bounds the timeouts, would fix it.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "When a `send_*`, `ping` or `close` call cuts off a client whose read has already ended, the client is never retired, so it holds its slot until `close_timeout` runs out.",
+        "detail": "The cut-off happens in `flush`/`write` when the backlog is over its limit: the outlet becomes Shut and `shut_down` moves the client to Closing. If the inlet was already Ended, the client is now Closing + Ended + Shut, and the selector holds no read or write for it. `retire` runs only from the Read/Write handlers and from `take_event`, so nothing removes the client. It stays in `clients` and counts against `max_clients`, so a full server's acceptor stays Full until `expire` runs (5 s by default). During that time `next` cannot return None either. Calling `retire` after the cut-off in `send` and `close` would remove the client at once.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "When the write that carries a Close echo is the one that cuts a slow client off, `flush` throws away the client's real `Closure` and reports a made-up 1008 'reads too slowly' close.",
+        "detail": "After `Connection::next` returns `Closed`, `take_event` calls `flush(at, Some(closed))`. If the backlog is already over `max_backlog`, `write` returns false. `flush` then reports `Closure { code: POLICY_VIOLATION, clean: false }` and never reads the `closure` argument. The client's own close code and reason are lost. So is a protocol failure such as 1002 or 1007 that the connection had already detected.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/server.wado",
+        "summary": "`listen` does not check `max_message`, so a negative value is accepted and every data frame then fails with 1009.",
+        "detail": "`Connection::admit` refuses a frame when `len > self.max_message - self.data.len()`. With a negative `max_message`, every frame is refused, even an empty one, and every connection closes with MESSAGE_TOO_BIG on its first message. `listen` checks the other limits but not this one, so the misconfiguration goes unreported at startup.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`too_long` compares the request-line end and the method-space search with `max_head` as absolute buffer positions, so after skipped empty lines it answers 414 or 501 where 431 or 400 is correct.",
+        "detail": "`scan` skips the empty lines allowed before the request line, so `start` can be well into the buffer. `line_end < self.max_head` and the loop bound `i < self.max_head` both include those skipped bytes. Example: `max_head` = 100, then 49 CRLFs, then `GET / HTTP/1.1\\r\\n`, then long fields with no ending empty line. The line ends at 113, so the 431 branch is skipped. The loop checks only 'G' and 'E', finds no space, and returns 501. In other cases the space is found and the answer is a wrong 414. Measuring from `start` fixes it. Only the status code is wrong; the connection is refused either way.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "A head of only empty lines that ends in a lone CR, or a run of CRs with no LF, past the limit gets 501 \"the method is longer than any served\" instead of 400.",
+        "detail": "The 400 \"nothing but empty lines\" answer needs `start == buffer.len()`. That holds only when the buffer ends right after an LF. A trailing `\\r` with no LF yet, or `\\r\\r\\r...`, misses that check. The code then finds no space within the limit and falls through to `refuse(501, ...)`. To see it: `RequestReader::new(16)`, push 8 copies of `\\r\\n` and then `\\r`, and call `next()`. The status is 501 rather than 400.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "An unrecognised method of three bytes or fewer (`get`, `FOO`) gets 405 with `Allow: GET` instead of 501, because the code decides by method length.",
+        "detail": "`request_line` returns 501 only when `method.len() > 3`. RFC 9110 says an unrecognised method SHOULD get 501. Methods are case-sensitive, so `get` is unknown to this server, yet a probe got 405 for it and for `FOO`. The test at handshake_test.wado:163 asserts the 405.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`is_key` accepts a Sec-WebSocket-Key whose 22nd base64 character has non-zero padding bits (e.g. ending `B==` or `ZR==`), which is not canonical base64 for 16 bytes.",
+        "detail": "In base64 for 16 bytes, the 22nd character carries only 2 data bits, so it must be A, Q, g or w. `is_key` checks only the alphabet and the `==`. A probe got an accepted handshake for such a key, where RFC 6455 §4.2.1 calls for 400. The key tests do not cover this case. The impact is small, because the server only hashes the key text.",
+        "line": 0
+      },
+      {
+        "file": "package-websocket/src/handshake.wado",
+        "summary": "`is_authority` accepts a Host or absolute-form authority with an empty port or a port above 65535, such as `server:99999` or `server:`.",
+        "detail": "A probe found both forms accepted, so `Request::host` can hold a port that cannot exist. An application that trusts `req.host` to name a reachable authority gets an impossible one. RFC 3986's `port = *DIGIT` allows these by grammar, so this may be intended.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 32586,
+    "output_tokens": 1188,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
