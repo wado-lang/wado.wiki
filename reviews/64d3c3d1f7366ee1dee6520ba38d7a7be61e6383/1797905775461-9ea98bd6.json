@@ -1,0 +1,2547 @@
+{
+  "base": "04396ecbc9188ae1138503956ef098efab1be48f",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "After a missed deadline, give_up only kills the direct child and leaves the reader task running, so the next load or test joins the reader and `wado test --on` can hang forever when a wrapper or grandchild keeps the pipe open.",
+        "detail": "When a load or test misses its deadline, `answer` calls `give_up`. That closes the Pending maps and runs `stop`, which only sends `start_kill` to the direct child; it returns `Missed` without ending the `read` task.\n\nThe reader stops only at EOF, at 15s of silence, or on a protocol break, and `FromRunner::Alive` just continues the loop. Some commands pass their stdio pipes down to the real runner, so killing the direct child leaves the runner holding the pipes. Examples:\n- `cargo run -p wado-run-pjrt --`, `npx …`, `mise exec …`\n- `sh -c ...` or a shell script that does not `exec` its runner\n- `wado run-pjrt` on Windows, where `external::run` spawns the runner and waits on it with `status()` instead of exec\n\nThat runner's heartbeat keeps sending `Alive`, so the reader never sees silence or EOF. wado's own heartbeat task stops only when `Runner` drops, so it keeps sending `Alive` to the runner, and the runner never goes silent or exits either.\n\nThe next `RemoteModule::run` or `Runner::load` gets `Err` from the closed `Pending` straight away. `answer` then takes the reader handle and awaits `joined(reader.await)`, which never returns. The whole run hangs, though the PR's stated goal is that every wait has a deadline.\n\nThe fake runner in the tests drops its pipe as soon as it is stopped, so no test covers this. To reproduce: change `a_test_the_runner_never_reports_times_out_and_stops_the_runner` so the fake ignores `stop` and keeps beating; the second `load` never finishes.\n\nPossible fix: have `give_up` end the reading, or have `answer` not join a reader the wire gave up on, and also abort the heartbeat or drop `to`.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "`RemoteModule::run` panics instead of reporting an error for a very large test timeout: `timeout.as_millis()` hits `.expect`, and `timeout + RUN_GRACE` can overflow.",
+        "detail": "`parse_timeout_segment` accepts any `u64` number of seconds, and test.rs multiplies it by `timeout_scale`.\n\nIn `run`, `u64::try_from(timeout.as_millis()).expect(\"a timeout fits in u64 ms\")` panics once N is above about 1.8e16. Examples are a test named `tm99999999999999999-x`, `tm18446744073709551615-x`, or one marked `#[timeout(seconds = 18446744073709552)]`.\n\nNear `u64::MAX` seconds, the new `timeout + RUN_GRACE` (a `Duration` addition that panics on overflow) also panics.\n\nSo a test name the parser accepts crashes `wado test --on <runner>` with a panic and no diagnostic. The same test run locally does not hit this. The deadline should use saturating or checked arithmetic (`timeout.saturating_add(RUN_GRACE)`, with the milliseconds clamped), or the timeout should be rejected with a diagnostic.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "wado's test clock pauses only while wado computes an eval, but the runner's pauses for the whole eval round trip, so a test that calls core:eval often over a slow link can be reported as timed out and get the runner killed while still within its timeout.",
+        "detail": "On the runner, `RemoteEval::run` in test_serve.rs calls `enter_eval` before sending `Eval` and `leave_eval` only after `Evaluated` comes back. That pause covers the output lock, the trip to wado, wado's queueing and the trip back.\n\nIn `route`, wado calls `enter_eval`/`leave_eval` only around `session.run(...)` inside the spawned task. So every eval puts wado's clock about one round trip ahead of the runner's.\n\nRUN_GRACE is a fixed 10s margin. For example, 300 evals over an ssh link with 40 ms RTT add 12 s. `passed(clock, timeout + RUN_GRACE)` then fires, the test is reported TimedOut, `give_up` kills the runner, and every later test and load fails with \"the runner was stopped\". The runner's own deadline had not passed.\n\nTo reproduce, use the fake runner with a delay on the wire and many by_test evals in one test.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "The load and test deadlines start before the request is sent and end only after the whole reply arrives, so transfer time over a slow relay counts against LOAD_WITHIN and timeout + RUN_GRACE.",
+        "detail": "In `Runner::load` and `RemoteModule::run`, the `TestClock` starts before `wire.send(...)`. That send may first wait on the `to` lock (held by the heartbeat or an `Unload`/`Evaluated` send) and then writes the whole component. Load allows up to 1 GiB. The `Pending` future resolves only after every byte of the reply has been read.\n\nThe docs say each deadline is \"counted from its send\" and is meant to cover the runner's work. Over ssh or another slow pipe:\n- A 50–100 MB component at about 150 KB/s to 1 MB/s can use most or all of the 300s LOAD_WITHIN in transfer. The load then fails and the runner is killed.\n- A test that finishes on time but prints megabytes in `Ran` can be reported as `Ended::TimedOut`, and every later test fails.\n\nThe silence check sees bytes still flowing, but the per-request deadline ignores them. To show it, use a throttled duplex in the fake runner with a large wasm or a trickled large `Ran`.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner does not watch wado between Hello and Ready, so a runner whose setup hangs, or whose link to wado is lost during setup, never exits.",
+        "detail": "`Session::greet` starts the heartbeat and returns, but nothing reads stdin until `serve` sends `Ready` and spawns the `forward` reader. Only `forward` enforces `SILENCE` on wado and calls `end` when wado is gone.\n\nDuring setup (the plugin fetch in `plugin_path`, `Plugin::open`, `host::gpu`) the runner has no deadline of its own. It does not notice wado's EOF or silence, and `beat` returns quietly when a write fails.\n\nwado gives up after `SETUP_WITHIN` and kills its child. Over a relay such as ssh, the remote runner gets no EOF, so a hanging device or fetch leaves it alive forever. This contradicts the documented rule that once wado is gone, the runner exits.\n\nTo show it: start a runner with `--test-protocol` whose setup blocks, answer its Hello, then close its stdin or go silent. The process stays alive.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner now ends with `process::exit` while the wgpu poller thread is still running, which `wado-run-webgpu`'s `polled` warns deadlocks the driver's teardown at exit.",
+        "detail": "`serve` no longer returns when wado closes stdin or the pipe breaks. The reader task, `Wire::send` and the eval timeout all call `end`, which calls `process::exit`.\n\nIn `wado-run-webgpu`, `serve` runs inside `polled`. Its comment says the poller is stopped and joined because the driver's teardown at exit deadlocks with a poll still running on another thread. `process::exit` skips `polls.stop()` and `sync::join(poller)`.\n\nA webgpu runner whose wado closed the pipe, went silent, or did not answer an eval can therefore hang instead of exiting. A local wado kills it on drop. Over ssh, nothing kills the remote process, and it stays stuck holding the GPU.\n\nTo show it: run `wado-run-webgpu --test-protocol` on a driver with that teardown behaviour, send `Hello`, then close stdin. The process does not exit.",
+        "line": 0
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 7366,
+      "output_tokens": 2876,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "After a missed deadline, `wado test --on` can hang forever if the command it started is a wrapper: the reader task keeps running, and the next request blocks waiting for it.",
+            "detail": "When a load or test misses its deadline, `answer` calls `give_up`. That closes the Pending maps and runs `stop`, which only sends `start_kill` to the direct child; it returns `Missed` without ending the `read` task. The reader stops only at EOF, at 15s of silence, or on a protocol break. Commands like `cargo run -p wado-run-pjrt --`, `npx …`, `mise exec …` or a shell script that does not `exec` pass their stdio pipes down to the real runner, so killing the direct child leaves the runner holding the pipes. Its heartbeat task keeps sending `Alive`, which `route` accepts. `wado`'s own heartbeat task, which only stops when `Runner` drops, keeps sending `Alive` to the runner, so the runner never goes silent either. The next `RemoteModule::run` or `Runner::load` sends its request, gets `Err(reason)` straight away from the closed `Pending`, and `answer` then calls `joined(reader.await)`. That await never returns: the runner's main loop is still stuck in the test that missed its deadline, so no unexpected `Ran`/`Loaded` ever arrives to break the reader out. The whole run hangs, in the PR whose stated goal is that every wait has a deadline. To reproduce: change `a_test_the_runner_never_reports_times_out_and_stops_the_runner` so the fake keeps beating after `stop` instead of returning; the second `load` never finishes. Possible fix: once `give_up` has run, the reader should stop routing (for example, check whether the wire is closed after each message, or close the reader from `give_up`), or `answer` should not join the reader after a give-up.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "`RemoteModule::run` panics (it does not report an error) for a large `tm{N}-` test timeout: `timeout.as_millis()` hits `.expect`, and `timeout + RUN_GRACE` can overflow.",
+            "detail": "`parse_timeout_segment` accepts any `u64` number of seconds, and test.rs multiplies it by `timeout_scale`. In `run`, `u64::try_from(timeout.as_millis()).expect(\"a timeout fits in u64 ms\")` panics once N is above about 1.8e16, for example a test named `tm99999999999999999-x`. Close to `u64::MAX` seconds, the new `timeout + RUN_GRACE` (a `Duration` addition that panics on overflow) would also panic. Either way, a test name the parser accepts crashes `wado test --on <runner>` with a panic and no diagnostic. The deadline should use saturating/checked arithmetic (`timeout.saturating_add(RUN_GRACE)`, with the milliseconds clamped).",
+            "line": 0
+          }
+        ],
+        "turns": 19,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3446
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn next_message|fn beat|SILENCE|HELLO_WITHIN|SETUP_WITHIN|BEAT|RUN_GRACE|LOAD_WITHIN",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3978
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5209
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 240,
+              "limit": 210
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8834
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 100,
+              "limit": 320
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 12641
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|tokio::main|flavor|new_current_thread|new_multi_thread",
+              "output_mode": "content",
+              "glob": "!**/tests/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 100049
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "greet\\(",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 10,
+              "type": "rust"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 19689
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|test_serve::serve|fn serve_tests",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 5,
+              "type": "rust"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3832
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "command_line|Plugin::|fetch|tokio::main",
+              "path": "wado-run-pjrt/src/main.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 374
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/main.rs",
+              "offset": 45,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2807
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.run\\(&?[a-z_]*export|Duration::MAX|timeout.*u64::MAX|fn test_timeout|no timeout",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RemoteModule|\\.run\\(",
+              "path": "wado-cli/src/test_command.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 10,
+            "bytes": 128
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RemoteModule|remote\\.run|module\\.run\\(",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 656
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1890,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3559
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout:|\\.timeout =|fn .*timeout",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 314
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1010,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1888
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout_scale",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 293
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "runner\\.load\\(|\\.load\\(&|cpu_budget|acquire_owned",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 874
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1455,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 4725
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl TestClock|pub fn own|pub fn enter_eval|pub fn leave_eval|pub fn new\\(start",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1308
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "offset": 230,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 3335
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 450,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 6660
+          }
+        ],
+        "usage": {
+          "input_tokens": 40,
+          "output_tokens": 15988,
+          "cache_creation_input_tokens": 128569,
+          "cache_read_input_tokens": 1665716,
+          "long_prompts": {
+            "input_tokens": 28,
+            "output_tokens": 13773,
+            "cache_creation_input_tokens": 32688,
+            "cache_read_input_tokens": 1573360,
+            "long_prompts": null
+          }
+        },
+        "requests": [
+          {
+            "started": 0.00000128,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 245,
+              "cache_creation_input_tokens": 15872,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.699792412,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 187,
+              "cache_creation_input_tokens": 3800,
+              "cache_read_input_tokens": 15872,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.210583242,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 863,
+              "cache_creation_input_tokens": 5850,
+              "cache_read_input_tokens": 19672,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.014513333,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 489,
+              "cache_creation_input_tokens": 5768,
+              "cache_read_input_tokens": 25522,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.685915409,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 431,
+              "cache_creation_input_tokens": 64591,
+              "cache_read_input_tokens": 31290,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.028178227,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 761,
+              "cache_creation_input_tokens": 9570,
+              "cache_read_input_tokens": 95881,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.352575525,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 247,
+              "cache_creation_input_tokens": 2656,
+              "cache_read_input_tokens": 105451,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.680920087,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 437,
+              "cache_read_input_tokens": 108107,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.589644763,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1539,
+              "cache_creation_input_tokens": 1434,
+              "cache_read_input_tokens": 108544,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 77.052864741,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 140,
+              "cache_creation_input_tokens": 1548,
+              "cache_read_input_tokens": 109978,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.486880284,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 140,
+              "cache_creation_input_tokens": 203,
+              "cache_read_input_tokens": 111526,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 83.57474562,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 246,
+              "cache_creation_input_tokens": 467,
+              "cache_read_input_tokens": 111729,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.432133375,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 228,
+              "cache_creation_input_tokens": 1858,
+              "cache_read_input_tokens": 112196,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 91.50018216,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1831,
+              "cache_creation_input_tokens": 1259,
+              "cache_read_input_tokens": 114054,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.304879773,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 2219,
+              "cache_read_input_tokens": 115313,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 113.885193546,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 741,
+              "cache_creation_input_tokens": 1852,
+              "cache_read_input_tokens": 117532,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 123.247981111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 988,
+              "cache_creation_input_tokens": 1282,
+              "cache_read_input_tokens": 119384,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 135.420759651,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2912,
+              "cache_creation_input_tokens": 2333,
+              "cache_read_input_tokens": 120666,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 168.083599197,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3789,
+              "cache_creation_input_tokens": 5570,
+              "cache_read_input_tokens": 122999,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-cli/src/test_runner.rs:83 impl Runner, wado-host/src/test_serve.rs:211 impl Session, wado-cli/src/test_runner.rs:121 fn over, wado-host/src/test_protocol.rs:370 impl<R: AsyncRead + Unpin> AsyncRead for Silence<'_, R>, wado-cli/src/test_runner.rs:212 fn answer, wado-cli/src/test_runner.rs:292 fn run, wado-host/src/test_protocol.rs:343 fn receive_within, wado-cli/src/test_runner.rs:243 enum Answered, wado-host/src/test_protocol.rs:362 struct Silence",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "When a request misses its deadline, give_up only kills the direct child. The next request then joins the reader task, and that join can hang for good, because the reader may never see end of file.",
+            "detail": "After `answer` returns `Missed`, `give_up` closes the Pending maps and calls `stop`, which is `start_kill` on the spawned process. The reader task keeps running. Every later `load` or `run` gets an `Err` from the closed Pending at once, so `answer` takes the reader handle and awaits `reader.await`. That join ends only when the reader reads EOF. If the `--on` command is a wrapper that starts the real runner as a grandchild (for example a shell script without `exec`), killing the wrapper leaves the grandchild alive with the stdout pipe open. The grandchild keeps sending `Alive` every 5 s, so the reader never times out on silence and never sees EOF. Once one test misses its deadline, `wado test` hangs forever. To show it: use `--on 'sh -c \"wado-run-x ...; true\"'` and a test that blocks past timeout + RUN_GRACE.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "wado's copy of the test clock stops for a shorter time per `core:eval` than the runner's, so over many evals wado can give up a runner whose test is still within its timeout.",
+            "detail": "On the runner, `RemoteEval::run` stops the clock before it sends `Eval` and restarts it only after `Evaluated` comes back, so the full round trip is left out. On wado, `route` stops its clock only inside the spawned task and restarts it before sending `Evaluated`. Each eval therefore counts one network round trip (plus queueing) against wado's clock that the runner never counts. Over an ssh link with 50 ms latency, a test making a few hundred evals builds up more than the 10 s RUN_GRACE. `passed(clock, timeout + RUN_GRACE)` then fires, the runner is killed, the test is reported TimedOut and every later test fails, even though the runner's own deadline had not passed.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "A very large `tm{N}-` timeout makes `RemoteModule::run` panic: the `u64` milliseconds `expect` fails, or `timeout + RUN_GRACE` overflows.",
+            "detail": "`parse_timeout_segment` accepts any `u64` number of seconds, so a test named `tm18446744073709551615-x` gets `Duration::from_secs(u64::MAX)`. With `--on`, `run` calls `u64::try_from(timeout.as_millis()).expect(\"a timeout fits in u64 ms\")`. That panics for any value above about 1.8e16 s. `timeout + RUN_GRACE` (a `Duration` add that panics on overflow) also panics near `u64::MAX` seconds. In both cases `wado test` crashes instead of running the test or reporting the bad timeout. The same test name does not panic this way when the test runs in wado itself.",
+            "line": 0
+          }
+        ],
+        "turns": 11,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "beat|SILENCE|HELLO_WITHIN|SETUP_WITHIN|LOAD_WITHIN|RUN_GRACE|EVAL_WITHIN|fn receive_within|current_thread|flavor",
+              "path": "wado-host/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5250
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 10161
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Runner::start|tokio::main|new_current_thread|new_multi_thread|block_on",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4693
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "offset": 1,
+              "limit": 415
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 15883
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|test_serve::serve|fn next_message",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4266
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/runner.rs",
+              "offset": 380,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4316
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "command_line\\(|tokio::main|Runtime|block_on",
+              "glob": "wado-run-*/src/main.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3354
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.load\\(|remote.*\\.run\\(|RemoteModule",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2236
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout:|fn .*timeout|Duration::MAX|--timeout",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 314
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1010,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1619
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout_scale",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 293
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub struct TestClock|impl TestClock|pub fn (new|own|enter_eval|leave_eval)",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1583
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 1,
+              "limit": 82
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3503
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 240,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 610
+          }
+        ],
+        "usage": {
+          "input_tokens": 24,
+          "output_tokens": 11920,
+          "cache_creation_input_tokens": 45353,
+          "cache_read_input_tokens": 360403,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000116,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 771,
+              "cache_creation_input_tokens": 11224,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.364976299,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 921,
+              "cache_creation_input_tokens": 7461,
+              "cache_read_input_tokens": 15563,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.025918159,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 382,
+              "cache_creation_input_tokens": 9599,
+              "cache_read_input_tokens": 23024,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.192021133,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 2444,
+              "cache_read_input_tokens": 32623,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.659734002,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 217,
+              "cache_creation_input_tokens": 1872,
+              "cache_read_input_tokens": 35067,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.195712731,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1483,
+              "cache_creation_input_tokens": 2070,
+              "cache_read_input_tokens": 36939,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.713348588,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 546,
+              "cache_creation_input_tokens": 2390,
+              "cache_read_input_tokens": 39009,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.856435128,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 206,
+              "cache_creation_input_tokens": 708,
+              "cache_read_input_tokens": 41399,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.762009937,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3184,
+              "cache_creation_input_tokens": 1132,
+              "cache_read_input_tokens": 42107,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 89.415932308,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 754,
+              "cache_creation_input_tokens": 3855,
+              "cache_read_input_tokens": 43239,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.517341482,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3353,
+              "cache_creation_input_tokens": 2598,
+              "cache_read_input_tokens": 47094,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-host/src/test_serve.rs:259 fn serve, wado-cli/src/test_runner.rs:259 fn set_up, wado-cli/src/test_runner.rs:378 fn route, wado-cli/src/test_runner.rs:83 impl Runner, wado-host/src/test_serve.rs:203 struct Session, wado-host/src/test_protocol.rs:51 const HEARTBEAT",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "Once the runner is given up for a missed deadline, the next load or test waits forever on the reader task if the runner's process is still alive and still sending Alive.",
+            "detail": "When the deadline passes, `answer` calls `wire.give_up`. That closes `loads` and `runs` and calls `stop`, which only runs `start_kill` on the direct child. It does not end the `read` task, and it does not stop wado's own heartbeat task. After that, every new request gets `Err(closed)` from `Pending::wait` straight away. So `answer` takes the reader handle and awaits it with `joined(reader.await)`. `read` only returns on end of file, 15 s of silence or a protocol break, and `FromRunner::Alive` just continues the loop. Suppose the process holding the pipe outlives the kill. Examples: a wrapper such as `sh -c ...` that does not exec its runner, or `wado run-pjrt` on Windows, where `external::run` spawns the runner and waits on it with `status()` instead of exec. That process keeps sending Alive every 5 s, so the reader never ends. Meanwhile wado's heartbeat keeps sending it Alive, so the runner never sees silence and never exits either. The run then hangs on the first load or test after the missed deadline, though the protocol promises that no wait is unbounded. The fake runner in the tests drops its pipe as soon as it is stopped, so no test covers this. A fake that ignores `stop` and keeps beating, followed by a second `load` after a missed one, would show the hang. The fix is for `give_up` to end the reading, or for `answer` not to join a reader the wire gave up on, and to abort the heartbeat or drop `to`.",
+            "line": 0
+          },
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "The runner does not watch wado between Hello and Ready, so a runner whose setup hangs, or whose link to wado is lost during setup, never exits.",
+            "detail": "`Session::greet` starts the heartbeat and returns, but nothing reads stdin until `serve` sends `Ready` and spawns the `forward` reader. Only `forward` enforces `SILENCE` on wado and calls `end` when wado is gone. During setup (the PJRT plugin fetch in `plugin_path`, `Plugin::open`, `host::gpu`) the runner has no deadline of its own. It also does not notice wado's end of file or silence. `beat` just returns quietly when a write fails. wado itself gives up after `SETUP_WITHIN` and kills its child. But over a relay such as ssh, which the design document names as the case these deadlines exist for, the remote runner gets no end of file. A device or fetch that hangs during setup then leaves the remote runner process alive forever. This contradicts the documented rule that once wado is gone, by end of file or silence, the runner exits. To show it: start a runner with `--test-protocol` whose setup blocks, answer its Hello, then close its stdin or go silent. The process stays alive.",
+            "line": 0
+          }
+        ],
+        "turns": 19,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 25909
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn beat|HELLO_WITHIN|SETUP_WITHIN|RUN_GRACE|LOAD_WITHIN|EVAL_WITHIN|BEAT|fn next_message",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 17145
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|tokio::main|new_current_thread|new_multi_thread|block_on",
+              "output_mode": "content",
+              "-C": 4,
+              "glob": "!**/tests/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 42429
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "greet\\(|test_serve::serve|serve\\(session",
+              "output_mode": "content",
+              "-C": 8,
+              "type": "rust"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 20785
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|test_serve::\\{|serve::<|serve\\(",
+              "output_mode": "content",
+              "-C": 10,
+              "glob": "**/src/**/*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 17424
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session",
+              "output_mode": "content",
+              "-C": 6,
+              "glob": "{wado-cli/src/main.rs,wado-cli/src/lib.rs,wado-cli/src/cli*.rs,wado-host/src/lib.rs,**/bin/*.rs,**/src/main.rs}"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9390
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "greet|Session",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "-C": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 5875
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Runner::start|new_current_thread|block_in_place|fn main",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 7828
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "offset": 230,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 6781
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.run\\(&|remote.*\\.run\\(|Duration::MAX|timeout_for|fn test_timeout",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 338
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout:|timeout =|\\.timeout\\b",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2508
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "runner|Runner",
+              "path": "wado-cli/src/eval_host.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 787
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl TestClock|fn own|fn enter_eval|fn leave_eval|pub fn new\\(start",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 14
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1308
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio::main",
+              "glob": "wado-run-*/src/**/*.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 90
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "RUNTIME|Builder::new_multi_thread|worker_threads",
+              "path": "wado-cli/src/main.rs",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 290
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "--on[ =][\"']?(cargo|npx|mise)",
+              "output_mode": "content",
+              "glob": "!package-eddy/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "--on ",
+              "output_mode": "content",
+              "glob": "{**/*.md,**/*.toml}",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 842
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/wep-2026-12-21-test-on-runner.md"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 10002
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "run-pjrt|wado-run-",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-C": 3,
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1458
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Command::new|exec\\(|\\.status\\(|spawn\\(",
+              "path": "wado-cli/src/external.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 961
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 585,
+              "limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 453
+          }
+        ],
+        "usage": {
+          "input_tokens": 40,
+          "output_tokens": 20211,
+          "cache_creation_input_tokens": 108958,
+          "cache_read_input_tokens": 1524495,
+          "long_prompts": {
+            "input_tokens": 14,
+            "output_tokens": 8390,
+            "cache_creation_input_tokens": 14790,
+            "cache_read_input_tokens": 729279,
+            "long_prompts": null
+          }
+        },
+        "requests": [
+          {
+            "started": 0.000001138,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 633,
+              "cache_creation_input_tokens": 11636,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.13182545,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 917,
+              "cache_creation_input_tokens": 19008,
+              "cache_read_input_tokens": 15975,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.653423417,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 151,
+              "cache_creation_input_tokens": 21548,
+              "cache_read_input_tokens": 34983,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.603276531,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 148,
+              "cache_creation_input_tokens": 9781,
+              "cache_read_input_tokens": 56531,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.618339826,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 8391,
+              "cache_read_input_tokens": 66312,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.833702157,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 385,
+              "cache_creation_input_tokens": 5186,
+              "cache_read_input_tokens": 74703,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.815732842,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3813,
+              "cache_creation_input_tokens": 3211,
+              "cache_read_input_tokens": 79889,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 77.610668779,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 692,
+              "cache_creation_input_tokens": 10333,
+              "cache_read_input_tokens": 83100,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 86.877685905,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 838,
+              "cache_read_input_tokens": 93433,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.27026613,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 365,
+              "cache_creation_input_tokens": 1224,
+              "cache_read_input_tokens": 94271,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.975277461,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1781,
+              "cache_creation_input_tokens": 690,
+              "cache_read_input_tokens": 95495,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 116.050093764,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2601,
+              "cache_creation_input_tokens": 2322,
+              "cache_read_input_tokens": 96185,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 144.755434885,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 874,
+              "cache_creation_input_tokens": 2839,
+              "cache_read_input_tokens": 98507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 156.578606605,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 133,
+              "cache_creation_input_tokens": 883,
+              "cache_read_input_tokens": 101346,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 159.667222375,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 68,
+              "cache_creation_input_tokens": 519,
+              "cache_read_input_tokens": 102229,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 162.536287403,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1550,
+              "cache_creation_input_tokens": 3721,
+              "cache_read_input_tokens": 102748,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 178.799195401,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 147,
+              "cache_creation_input_tokens": 2233,
+              "cache_read_input_tokens": 106469,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 182.226848682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3806,
+              "cache_creation_input_tokens": 576,
+              "cache_read_input_tokens": 108702,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 224.257155281,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1812,
+              "cache_creation_input_tokens": 4019,
+              "cache_read_input_tokens": 109278,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-host/src/test_serve.rs:211 impl Session, wado-cli/src/test_runner.rs:121 fn over, wado-host/src/test_protocol.rs:370 impl<R: AsyncRead + Unpin> AsyncRead for Silence<'_, R>, wado-cli/src/test_runner.rs:212 fn answer, wado-cli/src/test_runner.rs:292 fn run, wado-host/src/test_serve.rs:259 fn serve, wado-host/src/test_protocol.rs:343 fn receive_within, wado-cli/src/test_runner.rs:259 fn set_up, wado-cli/src/test_runner.rs:44 struct Wire, wado-host/src/test_protocol.rs:54 const SILENCE",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "wado's test deadline stops its clock only while it computes an eval, but the runner stops its clock for the whole eval round trip, so a test that calls core:eval often over a slow link can be reported as timed out and get the runner killed while the runner still counts it within its timeout.",
+            "detail": "On the runner (test_serve.rs RemoteEval::run), `enter_eval` runs before the Eval message is sent and `leave_eval` runs only after `Evaluated` comes back. That pause covers the wait for the output lock, the trip to wado, wado's queueing and the trip back. In `route`, wado calls `clock.enter_eval()` / `leave_eval()` only around `session.run(...)` inside the spawned task. So for every eval a test makes, wado's clock keeps counting the transport and scheduling time that the runner leaves out. The gap adds up with each call, and RUN_GRACE (10s) is a fixed margin. Example: with `--on \"ssh host wado-run-pjrt\"` and a 100 ms round trip, a test that makes a few hundred `core:eval` calls and finishes inside its own timeout on the runner passes `timeout + RUN_GRACE` on wado's clock. `answer` then returns Missed, `give_up` kills the runner, the test is reported TimedOut, and every later test and load in the run fails with \"the runner was stopped\". A plain local run, or the runner on its own, would pass that test. To reproduce, use the fake runner with a delay on the wire and many by_test evals in one test.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "The load deadline's clock starts before the Load message, which carries the whole component, is sent, so the transfer time over a slow relay counts against LOAD_WITHIN.",
+            "detail": "In `Runner::load`, `TestClock::new(Instant::now())` is created before `self.wire.send(&ToRunner::Load { wasm, .. }).await`, and `answer` measures `LOAD_WITHIN` (300s) from that clock. The protocol docs say each deadline is \"counted from its send\" and is meant to cover the runner's compile. Over `ssh` or another slow pipe, sending a large component (Load allows up to 1 GiB) takes real time, and all of it is charged to the runner's compile. For example, a 100 MB test component at about 1 MB/s uses 100s of the 300s before the runner gets the last byte. A component the runner could compile in time then misses its deadline, and the runner is killed for the rest of the run. To reproduce, use a throttled duplex in the fake runner with a large wasm.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "offset": 40,
+              "limit": 400
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 14787
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 42,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 12781
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 1,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 16917
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio::main|command_line\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 377
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/main.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4451
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio::main|Builder::new_|block_on|spawn_blocking",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 5867
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl TestClock|pub fn (new|own|enter_eval|leave_eval)|struct TestClock",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2059
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^use .*(Instant|time)",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 228
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.run\\(&|remote.*\\.run\\(|RemoteModule",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 766
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout:|timeout =|fn .*timeout",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 314
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1010,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1619
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout_scale",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 293
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/main.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1416
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_serve::serve|Session::greet|serve\\(session",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 938
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 180,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 994
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/host.rs",
+              "offset": 205,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 844
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/main.rs",
+              "offset": 235,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 2242
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 14781,
+          "cache_creation_input_tokens": 52272,
+          "cache_read_input_tokens": 589078,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001024,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 634,
+              "cache_creation_input_tokens": 11975,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.656026439,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1370,
+              "cache_creation_input_tokens": 11789,
+              "cache_read_input_tokens": 16314,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.680552237,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 284,
+              "cache_creation_input_tokens": 8137,
+              "cache_read_input_tokens": 28103,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.029104177,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 63,
+              "cache_creation_input_tokens": 489,
+              "cache_read_input_tokens": 36240,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.860464535,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 474,
+              "cache_creation_input_tokens": 2149,
+              "cache_read_input_tokens": 36729,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.391290458,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1888,
+              "cache_creation_input_tokens": 3075,
+              "cache_read_input_tokens": 38878,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.067049568,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 135,
+              "cache_creation_input_tokens": 2794,
+              "cache_read_input_tokens": 41953,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.663987417,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1772,
+              "cache_creation_input_tokens": 252,
+              "cache_read_input_tokens": 44747,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.07322764,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 121,
+              "cache_creation_input_tokens": 2113,
+              "cache_read_input_tokens": 44999,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 89.732284598,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 206,
+              "cache_creation_input_tokens": 283,
+              "cache_read_input_tokens": 47112,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.461939786,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1271,
+              "cache_creation_input_tokens": 1132,
+              "cache_read_input_tokens": 47395,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 107.182308535,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 241,
+              "cache_creation_input_tokens": 1903,
+              "cache_read_input_tokens": 48527,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.062561397,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 705,
+              "cache_read_input_tokens": 50430,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 114.187923118,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3539,
+              "cache_creation_input_tokens": 1042,
+              "cache_read_input_tokens": 51135,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 152.102017209,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2572,
+              "cache_creation_input_tokens": 4434,
+              "cache_read_input_tokens": 52177,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-cli/src/test_runner.rs:378 fn route, wado-host/src/test_protocol.rs:1 , wado-cli/src/test_runner.rs:1 , wado-cli/src/test_runner.rs:337 fn read, wado-host/src/runner.rs:456 fn command_line, wado-host/src/test_protocol.rs:396 fn beat, wado-cli/src/test_runner.rs:84 fn start, wado-host/src/test_serve.rs:163 fn run, wado-host/src/test_protocol.rs:110 enum FromRunner, wado-cli/src/test_runner.rs:252 impl Drop for Runner, wado-cli/src/test_runner.rs:73 fn give_up, wado-host/src/test_protocol.rs:57 const HELLO_WITHIN",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "After a missed deadline, the next request to the runner waits for the reader task to end, and that task only ends at EOF, so a runner whose stdout outlives the killed child makes `wado test` hang.",
+            "detail": "When a load or test misses its deadline, `give_up` closes the pending requests and calls `stop`, which only runs `start_kill` on the direct child. The next `load` or `run` then gets `Err` straight away from the closed `Pending`, and `answer` does `self.reader.lock().await.take()` and awaits that `JoinHandle`. The reader keeps going until it sees EOF or 15 s of silence. If the `--on` command is a wrapper that does not `exec` the runner (for example `--on \"sh -c '...'\"` or `./run.sh`), or anything else that leaves a grandchild holding the stdout pipe, killing the child does not close the pipe. The stuck runner's own heartbeat task keeps sending `Alive`, so the reader never sees silence and never ends, and the run hangs forever on the request after the missed deadline. To show it: use a fake runner whose `stop` does not close its end and that keeps beating, let a test miss its deadline (as in `a_test_the_runner_never_reports_times_out_and_stops_the_runner`, but with `stop` ignored), and the second `load` never returns.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "The deadline wado keeps for a remote test leaves out less `eval` time than the runner's clock does, so a test that calls `eval` often over a slow link is killed as timed out, along with the runner, while still inside its own timeout.",
+            "detail": "On the runner, `RemoteEval::run` stops the test clock before it sends `Eval` and restarts it only once `Evaluated` has arrived, so a full network round trip is left out of its time. In wado, `route` calls `enter_eval` inside the spawned task once the message has arrived, and `leave_eval` before `Evaluated` is sent back, so the round-trip latency counts against wado's `clock.own()`. Each `eval` therefore puts wado's clock about one RTT ahead of the runner's. For example, 300 evals by one test over an ssh relay with 40 ms RTT is 12 s, more than `RUN_GRACE`'s 10 s. `answer(..., timeout + RUN_GRACE)` then fires: the test is reported as `TimedOut` and the runner is stopped, so every later test in the run fails as well, even though the runner would have finished the test within its timeout.",
+            "line": 0
+          },
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "The runner now ends with `process::exit` while the wgpu poller thread is still running, which `wado-run-webgpu`'s own `polled` says deadlocks the driver's teardown at exit.",
+            "detail": "`serve` no longer returns when `wado` closes stdin or the pipe breaks. The reader task calls `end(CliExit::success())` or `end(CliExit::error(...))`, and so does `Wire::send` and the `eval` timeout, and `end` calls `process::exit`. In `wado-run-webgpu`, `serve` runs inside `polled`, whose comment says the poller is stopped and joined rather than left to the exit because \"the driver's teardown at exit deadlocks with a poll, or with the instance's drop, still running on another thread\". `process::exit` skips that `polls.stop()` / `sync::join(poller)` and runs exit-time teardown with the poller still live. A webgpu runner whose `wado` closed the pipe, went silent, or did not answer an `eval` can therefore hang instead of exiting. A local wado kills it on drop, but over a relay (ssh), where nothing kills the remote process, it stays stuck holding the GPU. To show it: run `wado-run-webgpu --test-protocol` on a driver with that teardown behaviour, send `Hello`, then close stdin, and the process does not exit.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "A remote test whose `#[timeout(seconds = N)]` is very large crashes wado with a panic instead of being reported.",
+            "detail": "`RemoteModule::run` does `u64::try_from(timeout.as_millis()).expect(\"a timeout fits in u64 ms\")` and then `timeout + RUN_GRACE`. `parse_timeout_segment` accepts any `u64` number of seconds, so a test marked `#[timeout(seconds = 18446744073709552)]` (more than u64::MAX ms) makes `wado test --on <runner>` panic. Durations close to `Duration::MAX` would also overflow the `Duration` addition. A local run of the same test does not hit this check. The value should be clamped or rejected with a diagnostic instead.",
+            "line": 0
+          }
+        ],
+        "turns": 10,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 21086
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 25909
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 50,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 16508
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio::main|Session::greet|worker_threads|spawn_blocking",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2240
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/runner.rs",
+              "offset": 440,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3085
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/remote.rs",
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4382
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "UpdateDeadline|epoch_deadline|call_async|fn own|fn new|fn enter_eval|fn leave_eval",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3113
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio",
+              "glob": "**/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1614
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content",
+              "head_limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2075
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1012,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1318
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1880,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 4769
+          }
+        ],
+        "usage": {
+          "input_tokens": 22,
+          "output_tokens": 13462,
+          "cache_creation_input_tokens": 55886,
+          "cache_read_input_tokens": 389225,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001272,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 12845,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.960719427,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 8811,
+              "cache_read_input_tokens": 17184,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.502652635,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1437,
+              "cache_creation_input_tokens": 10489,
+              "cache_read_input_tokens": 25995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.238844042,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 879,
+              "cache_creation_input_tokens": 7968,
+              "cache_read_input_tokens": 36484,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.917173671,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 182,
+              "cache_creation_input_tokens": 1933,
+              "cache_read_input_tokens": 44452,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.744609365,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1179,
+              "cache_creation_input_tokens": 3290,
+              "cache_read_input_tokens": 46385,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.5506725,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2198,
+              "cache_creation_input_tokens": 2446,
+              "cache_read_input_tokens": 49675,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.215322185,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1512,
+              "cache_creation_input_tokens": 2979,
+              "cache_read_input_tokens": 52121,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.933780328,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 205,
+              "cache_creation_input_tokens": 2390,
+              "cache_read_input_tokens": 55100,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.92466138,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 5516,
+              "cache_creation_input_tokens": 2735,
+              "cache_read_input_tokens": 57490,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-cli/src/test_runner.rs:181 fn load, wado-cli/src/test_runner.rs:277 fn passed, wado-host/src/options.rs:55 fn success, wado-host/src/test_serve.rs:363 fn end, Cargo.toml:15 , wado-host/src/options.rs:18 struct CliExit, wado-host/src/test_protocol.rs:60 const SETUP_WITHIN, wado-host/src/test_protocol.rs:70 const RUN_GRACE, wado-host/src/test_serve.rs:1 , wado-host/src/test_serve.rs:133 fn send, wado-run-webgpu/src/host.rs:185 fn serve, wado-run-webgpu/src/main.rs:1 , wado-cli/src/test_runner.rs:372 fn next_message, wado-host/src/test_protocol.rs:64 const LOAD_WITHIN, wado-host/src/test_protocol.rs:67 const EVAL_WITHIN, wado-host/src/test_protocol.rs:74 enum ToRunner, wado-host/src/test_run.rs:1 , wado-host/src/test_run.rs:52 struct TestClock, wado-host/src/test_serve.rs:370 fn forward, wado-run-pjrt/src/host.rs:212 fn serve, wado-run-pjrt/src/main.rs:106 fn serve, wado-cli/src/test.rs:2006 fn run_in_wado, wado-host/src/runner.rs:15 , wado-host/src/test_serve.rs:418 fn run",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "The deadlines for a load and for a test also count the time spent moving the message over the pipe, so a slow relay can turn a load or test that went fine into a stopped runner.",
+            "detail": "In `load` and `RemoteModule::run`, the `TestClock` starts before `wire.send(...)`. That send writes the whole component, and it can first wait for the `to` lock, which the heartbeat or an `Unload`/`Evaluated` send may hold. `answer` then races `passed(clock, within)` against the `Pending` future, and that future resolves only after the reader has received every byte of the reply.\n\nSo `LOAD_WITHIN` (300s) covers sending the component, compiling it on the runner, and receiving `Loaded`. `timeout + RUN_GRACE` covers the test plus receiving a `Ran` that may carry a lot of stdout/stderr. Over a slow `--on ssh ...` link this can go wrong:\n- A large component (about 50 MB at about 150 KB/s) takes longer than 300s just to send, so the load fails with \"the runner was stopped: a load did not end within 300s\" and the runner is killed.\n- A test that ends on time but prints megabytes is reported as `Ended::TimedOut`, and every later test fails with \"the runner was stopped\".\n\nThe silence check (bytes still arriving) protects the stream itself, but the per-request deadline ignores that bytes are still flowing. The module docs say each deadline is \"counted from its send\", which suggests it should start once the request has been written. I have not run this case (no test sends a large payload slowly); a test that trickles a large `Ran` like `a_message_still_arriving_is_not_silence` does, with a 1s timeout, would show it. Confidence: moderate.",
+            "line": 0
+          }
+        ],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_protocol.rs",
+              "offset": 1,
+              "limit": 406
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 15640
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "limit": 434
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 18720
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "receive_within|SILENCE|HELLO_WITHIN|Ready|beat\\(",
+              "path": "wado-host/src/test_serve.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 430
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 180,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 10526
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|current_thread|new_multi_thread|flavor|block_on",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 23719
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "greet|tokio::main|Runtime|test_serve::serve",
+              "output_mode": "content",
+              "glob": "{wado-run-pjrt,wado-run-webgpu,wado-cli/src/main.rs,wado-cli/src/run*.rs}/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 202
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/main.rs",
+              "offset": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2807
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/host.rs",
+              "offset": 180,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1491
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl TestClock|fn own|fn enter_eval|fn leave_eval|pub struct TestClock",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1631
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.run\\(&|runner\\.load|Runner::start|RemoteModule",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 13724
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-cli",
+                "--lib",
+                "test_runner::tests"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s\n     Running unittests src/lib.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-cli/95526d9e02be2872/out/wado_cli-95526d9e02be2872)\n</stderr>\n<stdout>\n\nrunning 4 tests\ntest test_runner::tests::a_test_the_runner_never_reports_times_out_and_stops_the_runner ... ok\ntest test_runner::tests::a_runner_gone_silent_fails_what_waits_on_it_and_is_stopped ... ok\ntest test_runner::tests::a_runner_setting_up_is_waited_on_past_its_hello ... ok\ntest test_runner::tests::a_runner_that_beats_is_waited_on ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 0.00s\n\n</stdout>",
+            "turn": 9,
+            "bytes": 723
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Session::greet|pub async fn command_line",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "-C": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 4155
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 150,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 3003
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout:|Duration::MAX|fn test_timeout|timeout =",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 153
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout_scale|DEFAULT_TIMEOUT:|timeout = \\\"|parse_timeout|fn timeout",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 548
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1010,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1619
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tokio",
+              "glob": "**/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1614
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "timeout",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 795
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 14046,
+          "cache_creation_input_tokens": 68187,
+          "cache_read_input_tokens": 850139,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001277,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 229,
+              "cache_creation_input_tokens": 12080,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.087300337,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1728,
+              "cache_creation_input_tokens": 14107,
+              "cache_read_input_tokens": 16419,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.531101107,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 1933,
+              "cache_read_input_tokens": 30526,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.477388414,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 290,
+              "cache_creation_input_tokens": 4178,
+              "cache_read_input_tokens": 32459,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.487464749,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 199,
+              "cache_creation_input_tokens": 10718,
+              "cache_read_input_tokens": 36637,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.55382775,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 189,
+              "cache_creation_input_tokens": 318,
+              "cache_read_input_tokens": 47355,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.462303726,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2314,
+              "cache_creation_input_tokens": 2227,
+              "cache_read_input_tokens": 47673,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.64267717,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1128,
+              "cache_creation_input_tokens": 3017,
+              "cache_read_input_tokens": 49900,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.069905568,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 455,
+              "cache_creation_input_tokens": 7779,
+              "cache_read_input_tokens": 52917,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.973855606,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2104,
+              "cache_creation_input_tokens": 809,
+              "cache_read_input_tokens": 60696,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.103449639,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 238,
+              "cache_creation_input_tokens": 4049,
+              "cache_read_input_tokens": 61505,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 101.649011212,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 773,
+              "cache_creation_input_tokens": 1439,
+              "cache_read_input_tokens": 65554,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.579125982,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 141,
+              "cache_creation_input_tokens": 855,
+              "cache_read_input_tokens": 66993,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 113.418294673,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 436,
+              "cache_read_input_tokens": 67848,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 115.692410882,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2031,
+              "cache_creation_input_tokens": 827,
+              "cache_read_input_tokens": 68284,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 137.283762344,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 284,
+              "cache_creation_input_tokens": 2812,
+              "cache_read_input_tokens": 69111,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 142.534102402,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1734,
+              "cache_creation_input_tokens": 603,
+              "cache_read_input_tokens": 71923,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-run-pjrt/src/host.rs:1 , wado-run-pjrt/src/main.rs:1 , wado-run-webgpu/src/host.rs:1 , wado-cli/src/test_runner.rs:434 mod tests, wado-host/src/test_protocol.rs:407 mod tests",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "limit": 284
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 11859
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 443,
+          "cache_creation_input_tokens": 5715,
+          "cache_read_input_tokens": 9396,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001432,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 718,
+              "cache_read_input_tokens": 4339,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.679077909,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 251,
+              "cache_creation_input_tokens": 4997,
+              "cache_read_input_tokens": 5057,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-host/src/test_run.rs:284 mod tests",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "After a missed deadline, give_up only kills the direct child and leaves the reader task running, so the next load or test joins the reader and `wado test --on` can hang forever when a wrapper or grandchild keeps the pipe open.",
+        "detail": "When a load or test misses its deadline, `answer` calls `give_up`. That closes the Pending maps and runs `stop`, which only sends `start_kill` to the direct child; it returns `Missed` without ending the `read` task.\n\nThe reader stops only at EOF, at 15s of silence, or on a protocol break, and `FromRunner::Alive` just continues the loop. Some commands pass their stdio pipes down to the real runner, so killing the direct child leaves the runner holding the pipes. Examples:\n- `cargo run -p wado-run-pjrt --`, `npx …`, `mise exec …`\n- `sh -c ...` or a shell script that does not `exec` its runner\n- `wado run-pjrt` on Windows, where `external::run` spawns the runner and waits on it with `status()` instead of exec\n\nThat runner's heartbeat keeps sending `Alive`, so the reader never sees silence or EOF. wado's own heartbeat task stops only when `Runner` drops, so it keeps sending `Alive` to the runner, and the runner never goes silent or exits either.\n\nThe next `RemoteModule::run` or `Runner::load` gets `Err` from the closed `Pending` straight away. `answer` then takes the reader handle and awaits `joined(reader.await)`, which never returns. The whole run hangs, though the PR's stated goal is that every wait has a deadline.\n\nThe fake runner in the tests drops its pipe as soon as it is stopped, so no test covers this. To reproduce: change `a_test_the_runner_never_reports_times_out_and_stops_the_runner` so the fake ignores `stop` and keeps beating; the second `load` never finishes.\n\nPossible fix: have `give_up` end the reading, or have `answer` not join a reader the wire gave up on, and also abort the heartbeat or drop `to`.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "`RemoteModule::run` panics instead of reporting an error for a very large test timeout: `timeout.as_millis()` hits `.expect`, and `timeout + RUN_GRACE` can overflow.",
+        "detail": "`parse_timeout_segment` accepts any `u64` number of seconds, and test.rs multiplies it by `timeout_scale`.\n\nIn `run`, `u64::try_from(timeout.as_millis()).expect(\"a timeout fits in u64 ms\")` panics once N is above about 1.8e16. Examples are a test named `tm99999999999999999-x`, `tm18446744073709551615-x`, or one marked `#[timeout(seconds = 18446744073709552)]`.\n\nNear `u64::MAX` seconds, the new `timeout + RUN_GRACE` (a `Duration` addition that panics on overflow) also panics.\n\nSo a test name the parser accepts crashes `wado test --on <runner>` with a panic and no diagnostic. The same test run locally does not hit this. The deadline should use saturating or checked arithmetic (`timeout.saturating_add(RUN_GRACE)`, with the milliseconds clamped), or the timeout should be rejected with a diagnostic.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "wado's test clock pauses only while wado computes an eval, but the runner's pauses for the whole eval round trip, so a test that calls core:eval often over a slow link can be reported as timed out and get the runner killed while still within its timeout.",
+        "detail": "On the runner, `RemoteEval::run` in test_serve.rs calls `enter_eval` before sending `Eval` and `leave_eval` only after `Evaluated` comes back. That pause covers the output lock, the trip to wado, wado's queueing and the trip back.\n\nIn `route`, wado calls `enter_eval`/`leave_eval` only around `session.run(...)` inside the spawned task. So every eval puts wado's clock about one round trip ahead of the runner's.\n\nRUN_GRACE is a fixed 10s margin. For example, 300 evals over an ssh link with 40 ms RTT add 12 s. `passed(clock, timeout + RUN_GRACE)` then fires, the test is reported TimedOut, `give_up` kills the runner, and every later test and load fails with \"the runner was stopped\". The runner's own deadline had not passed.\n\nTo reproduce, use the fake runner with a delay on the wire and many by_test evals in one test.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/test_runner.rs",
+        "summary": "The load and test deadlines start before the request is sent and end only after the whole reply arrives, so transfer time over a slow relay counts against LOAD_WITHIN and timeout + RUN_GRACE.",
+        "detail": "In `Runner::load` and `RemoteModule::run`, the `TestClock` starts before `wire.send(...)`. That send may first wait on the `to` lock (held by the heartbeat or an `Unload`/`Evaluated` send) and then writes the whole component. Load allows up to 1 GiB. The `Pending` future resolves only after every byte of the reply has been read.\n\nThe docs say each deadline is \"counted from its send\" and is meant to cover the runner's work. Over ssh or another slow pipe:\n- A 50–100 MB component at about 150 KB/s to 1 MB/s can use most or all of the 300s LOAD_WITHIN in transfer. The load then fails and the runner is killed.\n- A test that finishes on time but prints megabytes in `Ran` can be reported as `Ended::TimedOut`, and every later test fails.\n\nThe silence check sees bytes still flowing, but the per-request deadline ignores them. To show it, use a throttled duplex in the fake runner with a large wasm or a trickled large `Ran`.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner does not watch wado between Hello and Ready, so a runner whose setup hangs, or whose link to wado is lost during setup, never exits.",
+        "detail": "`Session::greet` starts the heartbeat and returns, but nothing reads stdin until `serve` sends `Ready` and spawns the `forward` reader. Only `forward` enforces `SILENCE` on wado and calls `end` when wado is gone.\n\nDuring setup (the plugin fetch in `plugin_path`, `Plugin::open`, `host::gpu`) the runner has no deadline of its own. It does not notice wado's EOF or silence, and `beat` returns quietly when a write fails.\n\nwado gives up after `SETUP_WITHIN` and kills its child. Over a relay such as ssh, the remote runner gets no EOF, so a hanging device or fetch leaves it alive forever. This contradicts the documented rule that once wado is gone, the runner exits.\n\nTo show it: start a runner with `--test-protocol` whose setup blocks, answer its Hello, then close its stdin or go silent. The process stays alive.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner now ends with `process::exit` while the wgpu poller thread is still running, which `wado-run-webgpu`'s `polled` warns deadlocks the driver's teardown at exit.",
+        "detail": "`serve` no longer returns when wado closes stdin or the pipe breaks. The reader task, `Wire::send` and the eval timeout all call `end`, which calls `process::exit`.\n\nIn `wado-run-webgpu`, `serve` runs inside `polled`. Its comment says the poller is stopped and joined because the driver's teardown at exit deadlocks with a poll still running on another thread. `process::exit` skips `polls.stop()` and `sync::join(poller)`.\n\nA webgpu runner whose wado closed the pipe, went silent, or did not answer an eval can therefore hang instead of exiting. A local wado kills it on drop. Over ssh, nothing kills the remote process, and it stays stuck holding the GPU.\n\nTo show it: run `wado-run-webgpu --test-protocol` on a driver with that teardown behaviour, send `Hello`, then close stdin. The process does not exit.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 17896,
+    "output_tokens": 2881,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": "the reporter answered 7 findings of 6"
+}
