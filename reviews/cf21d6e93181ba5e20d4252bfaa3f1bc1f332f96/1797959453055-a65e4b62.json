@@ -1,0 +1,2629 @@
+{
+  "base": "3f497916804e12c0cd444d3a507131ffb0eae2f1",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "When `setBindGroup` gets a start past the end of the offsets and no length, the default length is negative. The browser then throws a TypeError, which `set-bind-group-error-kind` has no case for, so the program traps instead of getting `Err(RangeError)`.",
+        "detail": "`setBindGroup(index, group, offsets = [], start = 0n, length = offsets.length - Number(start))` computes the default length with no lower bound. The browser's `dynamicOffsetsDataLength` is `[EnforceRange] GPUSize32`. Two calls show it. `pass.set_bind_group(0, Some(&g), Some([256]), Some(2), null)` passes length -1. A call with `offsets: null, start: Some(1)` passes 0 - 1. In both cases WebIDL throws a TypeError before the range check that would raise a RangeError. `failure()` turns that into `{ tag: \"type-error\" }`. `SetBindGroupErrorKind` has only `range-error`, so jco cannot lower the result and the call traps. To fix it, clamp the default to 0 with `Math.max(0, …)`, or check `start > offsets.length` first and throw a RangeError. The test only tries a start that lies inside the offsets.",
+        "line": 140
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "`failure` turns any thrown JS error name into a variant tag without checking that the function's WIT error kind has that case, so an unexpected exception traps in jco's lowering instead of coming back as an `Err`.",
+        "detail": "`fallible` and `fallibleAsync` wrap every exception as `{ kind: { tag: kebab(error.name) } }`, no matter which function threw. Each WIT error-kind variant is narrow: `set-bind-group` has only `range-error`, `write-buffer` only `operation-error`, `unmap` only `abort-error`, and `pop-error-scope` only `operation-error`. A TypeError from WebIDL argument conversion becomes the tag `type-error`. Examples are an `[EnforceRange]` violation, an invalid descriptor passed to `createQuerySet`, or bad arguments to `writeBuffer` or `getMappedRange`. Any other DOMException the browser throws gives some other unknown name. jco rejects the unknown case and throws or traps, so a Wado program that matches on `Err` crashes instead.",
+        "line": 86
+      },
+      {
+        "file": "wado-compiler/src/component_model.rs",
+        "summary": "`define_alias` still resolves a newtype's base with `resolve_type_preserving_local_newtypes`. An imported interface's newtype over `ByteList`, such as `wasi:http/types`' `FieldValue`, therefore adds a `byte-list` type that the import's WIT does not declare.",
+        "detail": "This change makes record fields, variant payloads and function signatures of a CM-source interface peel local newtypes through `resolve_member_type(owner, …)`. `define_alias` (line 4486) does not take that path and always keeps local newtypes. `export_provided_types` calls `define_alias` for `FieldValue = ByteList`. A nested `define_alias` then exports `byte-list` into the imported `wasi:http/types` instance type. That is the same stray type, the one that made jco panic, which the commit sets out to fix. Resolving the base with `resolve_member_type(owner, base)` would fix it.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+        "summary": "Guest-callback function signatures still lower their params and results with `resolve_type_preserving_local_newtypes`, so a `ByteList` parameter or result adds a `byte-list` alias to a dependency's interface whose WIT has none.",
+        "detail": "Guest callbacks exist only for dependency-imported CM-source interfaces, whose bindings map `list<u8>` to `ByteList`. `export_func_in_instance_type`, record fields and variant payloads were switched to `resolve_member_type`, which peels local newtypes for such interfaces. The `val_type` closure here (line 95) was not switched. It keeps top-level `ByteList` and exports `byte-list` into the instance supplied to the dependency, while a record field of the same type in that instance becomes plain `list<u8>`. This is the jco-panicking mismatch the commit fixes for imports.",
+        "line": 0
+      },
+      {
+        "file": "package-loam/src/runtime/webgpu.wado",
+        "summary": "`tanh_wgsl` clamps its argument before `tanh`, but WGSL's `clamp` (min/max) need not keep a NaN, so `Tanh` of a NaN can come out as ±1 on a WebGPU device instead of NaN.",
+        "detail": "`tanh(clamp(v, -10.0, 10.0))` is `min(max(v, -10), 10)`. WGSL leaves NaN handling in min and max to the implementation, and most backends return the non-NaN operand. A NaN reaching Tanh, GELU with tanh, or the attention softcap (around line 4981) therefore becomes a finite ±1. The CPU and HLO paths (`f32::tanh`) and the old WGSL give NaN for the same input. This hides upstream NaNs and makes the backends disagree. The file elsewhere preserves NaN on purpose (`ordered_`, `maximum_`, `minimum_`). A fix that keeps NaN: `select(tanh(clamp(v,-10,10)), v, v != v)`.",
+        "line": 6283
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "WebRecord keeps its entries in a plain object, so `keys`, `values` and `entries` list integer-like keys first in numeric order, not in the order they were added.",
+        "detail": "`Object.keys` on the `Object.create(null)` store always puts array-index keys first, in ascending order. Pipeline-override constants are commonly keyed by numeric `@id`. After `add(\"5\", 1.0)`, `add(\"1\", 2.0)`, `add(\"x\", 3.0)`, `keys()` returns `[\"1\", \"5\", \"x\"]` instead of `[\"5\", \"1\", \"x\"]`. That differs from WebIDL record order and from the wasmtime host, so a program behaves differently in the playground than in `wado run`. A `Map` would keep insertion order.",
+        "line": 454
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "`GpuSupportedFeatures.has` passes the guest's WIT feature name to the browser unchanged, so features renamed in `RENAMED` (`texture-compression-bc-sliced3d`, `texture-compression-astc-sliced3d`) always answer false.",
+        "detail": "`calls(GpuSupportedFeatures, { has: same })` sends the string through `toNative`, which leaves strings as they are. The renaming in `RENAMED` is applied only to `requiredFeatures`. On an adapter that supports `texture-compression-bc-sliced-3d`, `has(\"texture-compression-bc-sliced3d\")` returns false, yet requesting that feature succeeds. A program that checks for a feature before requiring it therefore never uses it in the playground. The argument to `has` should go through `enumToNative`.",
+        "line": 290
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "RecordOptionGpuSize64 stores a gpu-size64 as a JS Number, so `get`, `values` and `entries` return a different u64 than the one added once it is above 2^53.",
+        "detail": "`add` passes the value through `toNative`, which turns a bigint into `Number(value)`, and `stored` converts it back with `BigInt(size)`. Any value above Number.MAX_SAFE_INTEGER is silently rounded. For example, `add(\"maxBufferSize\", Some(u64::MAX))` reads back through `get` as a rounded value, with no error. Keeping the bigint in the record and converting only when the record is handed to WebGPU would avoid this.",
+        "line": 68
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "On a browser without WebGPU, Gpu's `getPreferredCanvasFormat` and `wgslLanguageFeatures` throw a TypeError instead of degrading the way `requestAdapter` does.",
+        "detail": "`getGpu` wraps `navigator.gpu`, which is undefined when the browser has no WebGPU. `requestAdapter` guards this with `?.` and returns none. The `calls` and `reads` methods access `this[OBJECT][name]` with no guard, so they throw and the guest traps. This happens in Safari or Firefox without WebGPU when a program calls `get_preferred_canvas_format()` or `wgsl_language_features()` before checking for an adapter. Likewise, `device.adapterInfo` is undefined on Chromium builds older than 132, so every `GpuAdapterInfo` method throws there.",
+        "line": 115
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 7063,
+      "output_tokens": 2996,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "When `set_bind_group` gets a start past the end of the offsets and no length, the default length is negative. The browser then throws a TypeError, which `set-bind-group-error-kind` has no case for, so the program crashes instead of getting `Err(RangeError)`.",
+            "detail": "`setBindGroup(index, group, offsets = [], start = 0n, length = offsets.length - Number(start))` computes the default length with no lower bound. The browser's `dynamicOffsetsDataLength` is `[EnforceRange] GPUSize32`. A call like `pass.set_bind_group(0, Some(&g), Some([256]), Some(2), null)` passes length -1, and a call with `offsets: null, start: Some(1)` passes 0 - 1. In both cases WebIDL throws a TypeError before the range check that would raise a RangeError. `fallible` passes the TypeError to `failure`, which builds `{ tag: \"type-error\" }`. `SetBindGroupErrorKind` has only `range-error`, so jco cannot lower the result and the call traps. The fix is to clamp the default, e.g. `Math.max(0, …)`, or to report a start past the end as a range error. The test only tries start=1 with an explicit length of 1, so it misses this case.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "`failure` turns any thrown JS error name into a variant tag without checking that the function's WIT error kind has that case. An unexpected exception therefore traps in jco's lowering instead of coming back as an `Err`.",
+            "detail": "`failure(error)` uses `kebab(error.name)` as the tag no matter which function threw. Each WIT error-kind variant is narrow: `set-bind-group` has only `range-error`, `write-buffer` only `operation-error`, `unmap` only `abort-error`, `pop-error-scope` only `operation-error`. A TypeError raised by WebIDL argument conversion (for example an `[EnforceRange]` violation from a u64 above 2^53 converted with `Number`, or the negative length above) produces `type-error`. Any other DOMException the browser throws produces some other name. jco rejects the unknown case, so a Wado program that matches on `Err` crashes instead. This also affects `writeBufferWithCopy`, `unmap` and the async functions wrapped by `fallibleAsync`.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "WebRecord keeps its entries in a plain object, so `keys`/`values`/`entries` list integer-like keys first in numeric order, not in the order they were added.",
+            "detail": "`Object.keys` on the `Object.create(null)` store always puts array-index keys first, sorted. Pipeline-override constants are commonly keyed by numeric `@id` (\"0\", \"1\", …). After `constants.add(\"GREEN\", 1.0); constants.add(\"7\", 2.0); constants.add(\"3\", 0.0)`, `keys()` returns `[\"3\", \"7\", \"GREEN\"]` and not the insertion order that the test at test-webgpu.wado:61 relies on for string keys. `entries()` and `values()` are reordered the same way. A `Map` would keep insertion order.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/shims/webgpu.js",
+              "offset": 279
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 9045
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "**/wit/**/webgpu*.wit"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 14
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set-bind-group|get-mapped-range-get-with-copy|enum gpu-error-kind|variant gpu-error-kind|record-option-gpu-size64",
+              "glob": "*.wit",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "get-mapped-range-get-with-copy",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 104
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set-bind-group|get-mapped-range|error-kind|record-option-gpu-size64|copy-buffer-to-buffer|map-async|line-num|max-storage-buffers-in|request-adapter|get: func|stored|write-texture|write-buffer|textureBindingViewDimension|texture-binding-view-dimension|unorm10|sliced|has: func|label: func|on-uncaptured|kind: func|enum gpu-device-lost",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3354
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1375
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 280,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1370
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1395,
+              "limit": 215
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7466
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1700,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 5616
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1925,
+              "limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 627
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1934,
+              "limit": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 509
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub resource (GpuSupportedFeatures|WgslLanguageFeatures|GpuQueue|GpuAdapterInfo|GpuShaderModule|GpuCompilationMessage)\\b",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 9705
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 425,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 812
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "request-adapter|get-current-texture|configure|request-device|create-query-set|pop-error-scope|on-uncaptured|lost\\b|create-compute-pipeline-async|get-preferred",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 4670
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "#\\[cm\\(\"[a-z0-9-]*[0-9][a-z0-9-]*\"\\)\\]",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "head_limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 4993
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/test-webgpu.wado",
+              "limit": 56
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2102
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test-webgpu|shims/webgpu",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 683
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/README.md",
+              "offset": 95,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2285
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 318,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 976
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 19101,
+          "cache_creation_input_tokens": 62329,
+          "cache_read_input_tokens": 553418,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001323,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 2658,
+              "cache_creation_input_tokens": 17855,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.430743075,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 6986,
+              "cache_read_input_tokens": 17855,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.085938108,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 91,
+              "cache_creation_input_tokens": 172,
+              "cache_read_input_tokens": 24841,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.269329068,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 268,
+              "cache_creation_input_tokens": 166,
+              "cache_read_input_tokens": 25013,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.019970267,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 346,
+              "cache_creation_input_tokens": 2379,
+              "cache_read_input_tokens": 25179,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.59610571,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1240,
+              "cache_creation_input_tokens": 5924,
+              "cache_read_input_tokens": 27558,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.023457988,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 118,
+              "cache_creation_input_tokens": 4632,
+              "cache_read_input_tokens": 33482,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.286035959,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1874,
+              "cache_creation_input_tokens": 381,
+              "cache_read_input_tokens": 38114,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.066294036,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 840,
+              "cache_creation_input_tokens": 7191,
+              "cache_read_input_tokens": 38495,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.738196997,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1744,
+              "cache_creation_input_tokens": 3909,
+              "cache_read_input_tokens": 45686,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.90212274,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1321,
+              "cache_creation_input_tokens": 4863,
+              "cache_read_input_tokens": 49595,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 105.157344335,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 296,
+              "cache_creation_input_tokens": 2439,
+              "cache_read_input_tokens": 54458,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 108.591831384,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 648,
+              "cache_read_input_tokens": 56897,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.632367804,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3121,
+              "cache_creation_input_tokens": 1155,
+              "cache_read_input_tokens": 57545,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 139.174141834,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4811,
+              "cache_creation_input_tokens": 3629,
+              "cache_read_input_tokens": 58700,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-playground/web/test-webgpu.wado:56 fn run, wado-playground/web/shims/webgpu.js:2 , wado-playground/web/shims/webgpu.js:33 , wado-playground/web/shims/webgpu.js:64 , wado-playground/web/shims/webgpu.js:95 , wado-playground/web/shims/webgpu.js:126 , wado-playground/web/shims/webgpu.js:157 , wado-playground/web/shims/webgpu.js:188 , wado-playground/web/shims/webgpu.js:219 , wado-playground/web/shims/webgpu.js:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "When `setBindGroup` leaves out the length and the start is past the end of the offsets, it passes a negative length to the browser. The browser throws a TypeError, but the WIT error variant has only `range-error`.",
+            "detail": "The default `length = offsets.length - Number(start)` goes negative whenever `dynamic-offsets-data-start` is larger than the offset count. One case is `set_bind_group(0, Some(&g), Some([256]), Some(2), null)`. Another is a start with no offsets at all. The WebGPU spec declares `dynamicOffsetsDataLength` as `[EnforceRange] GPUSize32`, so a negative value makes the browser throw a TypeError instead of the RangeError the spec gives for an out-of-range start. `failure()` turns that into `{tag: \"type-error\"}`. `SetBindGroupErrorKind` has only `range-error`, so jco cannot lower the `err` result and the program traps or throws. It should get `Err(RangeError)`. To fix this, clamp the default length to 0, or check `start > offsets.length` first and throw a RangeError. The test only tries a start that lies inside the offsets.",
+            "line": 0
+          },
+          {
+            "file": "package-loam/src/runtime/webgpu.wado",
+            "summary": "`tanh_wgsl` clamps its argument, so on WebGPU a NaN input can come out as ±1 instead of NaN, unlike the CPU/HLO backends.",
+            "detail": "`tanh(clamp(v, -10.0, 10.0))` relies on WGSL `clamp`, which is `min(max(e, low), high)`. WGSL leaves NaN handling in `min` and `max` up to the implementation, and many GPUs return the non-NaN operand. A NaN element of `Tanh`, or of the attention softcap at line 4981, can therefore become tanh(±10) = ±1. The CPU paths (`f32::tanh` in tensor.wado and hlo.wado) give NaN for the same input. This hides upstream NaNs and makes the backends disagree. A graph test that feeds NaN through Tanh, or through GELU with approximate=tanh, would show it. Using `select` to pass NaN through, or computing tanh from `exp(-2|x|)`, would avoid this. I have not confirmed this on a device.",
+            "line": 0
+          }
+        ],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh",
+              "path": "package-loam/src/runtime/webgpu.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 384
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set-bind-group|has: func|copy-buffer-to-buffer|get-mapped-range|map-async|features: func",
+              "glob": "**/*.wit",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh\\(",
+              "path": "package-loam",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1090
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set-bind-group|copy-buffer-to-buffer",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1886
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1555,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 879
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1780,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1116
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 2300,
+              "limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 955
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ErrorKind \\{",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3554
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/shims/webgpu.js",
+              "offset": 310
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7774
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub resource (GpuSupportedFeatures|WgslLanguageFeatures|GpuBuffer) \\{",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 4877
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (write_texture_with_copy|write_buffer_with_copy|set_immediates|lost|on_uncaptured_error|create_query_set|get_mapped_range_set_with_copy)",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 7
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3205
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 10174,
+          "cache_creation_input_tokens": 35848,
+          "cache_read_input_tokens": 182331,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000962,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 2051,
+              "cache_creation_input_tokens": 13357,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.211815646,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 213,
+              "cache_creation_input_tokens": 2319,
+              "cache_read_input_tokens": 17932,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.048064785,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 348,
+              "cache_creation_input_tokens": 1913,
+              "cache_read_input_tokens": 20251,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.323429257,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 444,
+              "cache_creation_input_tokens": 2003,
+              "cache_read_input_tokens": 22164,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.575690606,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 2369,
+              "cache_read_input_tokens": 24167,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.642392566,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3278,
+              "cache_creation_input_tokens": 3818,
+              "cache_read_input_tokens": 26536,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.903594905,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2398,
+              "cache_creation_input_tokens": 5998,
+              "cache_read_input_tokens": 30354,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.69367965,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1299,
+              "cache_creation_input_tokens": 4071,
+              "cache_read_input_tokens": 36352,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-playground/web/shims/webgpu.js:250 , wado-playground/web/test-webgpu.wado:56 fn run, wado-playground/web/shims/webgpu.js:2 , wado-playground/web/shims/webgpu.js:33 , wado-playground/web/shims/webgpu.js:64 , wado-playground/web/shims/webgpu.js:95 , wado-playground/web/shims/webgpu.js:126 , wado-playground/web/shims/webgpu.js:157 , wado-playground/web/shims/webgpu.js:188 , wado-playground/web/test-webgpu.wado:1 , package-loam/src/runtime/webgpu.wado:6280 fn tanh_wgsl",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "WebRecord loses insertion order for integer-like keys, so `keys`, `values` and `entries` can come back in a different order than the guest added them.",
+            "detail": "WebRecord stores its entries as properties of a plain `Object.create(null)` object and lists them with `Object.keys`. JavaScript always lists integer-like property names (\"0\", \"5\", \"12\") first, in ascending order, before every other name. A WebIDL record keeps insertion order, and the wasmtime host does too. Pipeline-overridable constants are often keyed by their numeric `@id`. For example, `RecordGpuPipelineConstantValue::new()` with `add(\"5\", 1.0)`, then `add(\"1\", 2.0)`, then `add(\"x\", 3.0)` returns `keys() == [\"1\", \"5\", \"x\"]` in the browser instead of `[\"5\", \"1\", \"x\"]`. A program that compares or indexes the result therefore behaves differently in the playground than in `wado run`. A `Map` would keep insertion order.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "RecordOptionGpuSize64 stores a gpu-size64 as a JS Number, so `get`, `values` and `entries` return a different u64 than the one added once it is above 2^53.",
+            "detail": "`add` passes the value through `toNative`, which turns a bigint into `Number(value)`. `stored` then converts it back with `BigInt(size)`. Any value above Number.MAX_SAFE_INTEGER is rounded. For example, `limits.add(\"maxBufferSize\", Some(u64::MAX))` reads back through `get` as 18446744073709551616 rounded rather than the value stored, and with no error. Keeping the bigint in the record and converting only when the record is handed to WebGPU would avoid this.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "On a browser without WebGPU, Gpu's `getPreferredCanvasFormat` and `wgslLanguageFeatures` throw a TypeError instead of degrading the way `requestAdapter` does.",
+            "detail": "`getGpu` builds a `Gpu` over `navigator.gpu`, which is `undefined` when the browser has no WebGPU. `requestAdapter` guards this with `?.` and returns none. The methods that `calls(Gpu, …)` and `reads(Gpu, …)` install do `this[OBJECT][name]` with no guard, so `undefined.getPreferredCanvasFormat` throws. The guest then traps with a JS TypeError instead of getting a result it can handle. This happens in any Wado program run in Safari or Firefox without WebGPU that calls `get_preferred_canvas_format()` or `wgsl_language_features()` before checking for an adapter. Likewise, `device.adapterInfo` is undefined on Chromium builds older than 132, so every `GpuAdapterInfo` method throws there.",
+            "line": 0
+          }
+        ],
+        "turns": 6,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh\\(|error-kind|subgroup-min-size|write-texture-with-copy|record-option-gpu-size64|enum gpu-error|variant gpu-error",
+              "output_mode": "content",
+              "glob": "**/*.{wit,wado}",
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4594
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh|sinh|cosh",
+              "path": "package-loam/src/runtime/webgpu.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 540
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 280,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 607
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 1650,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1250
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn write_texture_with_copy|fn write_buffer_with_copy|fn get_mapped_range|fn create_shader_module|fn get_compilation_info|fn line_num",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content",
+              "-A": 2
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 996
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/shims/webgpu.js",
+              "limit": 220
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8891
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 2128,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 871
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "offset": 2600,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4349
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (create_buffer|create_texture|create_view|request_adapter|get_preferred_canvas_format|create_query_set|lost|on_uncaptured_error)\\b",
+              "path": "wado-compiler/lib/wasi/webgpu/webgpu.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 675
+          }
+        ],
+        "usage": {
+          "input_tokens": 14,
+          "output_tokens": 7937,
+          "cache_creation_input_tokens": 31916,
+          "cache_read_input_tokens": 135129,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000952,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1399,
+              "cache_creation_input_tokens": 14283,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.02045852,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 404,
+              "cache_creation_input_tokens": 4091,
+              "cache_read_input_tokens": 18858,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.438568435,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 538,
+              "cache_creation_input_tokens": 1794,
+              "cache_read_input_tokens": 22949,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.278998401,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1536,
+              "cache_creation_input_tokens": 5072,
+              "cache_read_input_tokens": 24743,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.834261164,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1949,
+              "cache_creation_input_tokens": 4374,
+              "cache_read_input_tokens": 29815,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.565956534,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2111,
+              "cache_creation_input_tokens": 2302,
+              "cache_read_input_tokens": 34189,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-playground/web/shims/webgpu.js:219 , wado-playground/web/shims/webgpu.js:250 , wado-playground/web/shims/webgpu.js:281 , wado-playground/web/shims/webgpu.js:312 , wado-playground/web/shims/webgpu.js:343 , wado-playground/web/shims/webgpu.js:374 , wado-playground/web/shims/webgpu.js:405 , wado-playground/web/shims/webgpu.js:436 , wado-playground/web/test-webgpu.wado:2 , wado-playground/web/shims/webgpu.js:467 , wado-playground/web/test-browser.mjs:55 , wado-playground/web/test-cases.mjs:98 , package-loam/src/runtime/webgpu.wado:6286 fn unary_wgsl",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-loam/src/runtime/webgpu.wado",
+            "summary": "The new `tanh_wgsl` clamps its argument before `tanh`, but WGSL's `clamp` (min/max) need not keep a NaN, so `Tanh` of a NaN can come out as ±1 (or ±0.99…) on a WebGPU device rather than NaN.",
+            "detail": "`tanh(clamp(x, -10.0, 10.0))` is `min(max(x, -10), 10)`. WGSL leaves the result of min and max with a NaN operand to the implementation, and most backends return the other operand. A NaN that reaches Tanh, or the softcap `tanh(sc / softcap)` in attention, therefore turns into a finite ±1 on the device, while the CPU reference (`f32::tanh`) and the old WGSL both give NaN. Elsewhere this file goes out of its way to keep NaN semantics (`ordered_`, `maximum_`, `minimum_`), so a NaN coming out of an earlier op is now hidden instead of propagated. To show it, add a graph case of `Unary::Tanh` over a tensor filled with NaN (for example 0/0) and compare the device result with the interpreter. A fix that keeps NaN: `select(tanh(clamp(v,-10,10)), v, v != v)`.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "`GpuSupportedFeatures.has` passes the guest's WIT feature name to the browser unchanged, so features whose WIT name differs from the browser's (`texture-compression-bc-sliced3d`, `texture-compression-astc-sliced3d`) always answer false.",
+            "detail": "`calls(GpuSupportedFeatures, { has: same })` sends the string through `toNative`, which leaves strings as they are. The shim itself maps these feature names in `RENAMED` and applies the mapping to `requiredFeatures` when it requests a device. Asking `features().has(\"texture-compression-bc-sliced3d\")` on an adapter that supports `texture-compression-bc-sliced-3d` returns false, while requesting the same name as a required feature succeeds. A program that checks for a feature before requiring it therefore never uses it in the playground. The argument to `has` should go through `enumToNative`.",
+            "line": 0
+          },
+          {
+            "file": "wado-playground/web/shims/webgpu.js",
+            "summary": "`failure` builds the error kind tag by kebab-casing whatever `error.name` the browser threw, which can name a case the WIT error variant does not have.",
+            "detail": "`fallible` and `fallibleAsync` wrap every exception as `{ kind: { tag: kebab(error.name) } }`. A browser call can throw a TypeError (for example when an invalid descriptor fails WebIDL conversion in `createQuerySet`, or when `writeBuffer`/`getMappedRange` get bad arguments), and that becomes the tag `type-error`. Error kinds such as `SetBindGroupErrorKind` (only `range-error`) and the others in the WIT have no such case, so jco's lowering of the result throws an unrelated internal error, or traps, instead of returning the error to the guest. To show it, call `createQuerySet` with a descriptor the browser rejects with a TypeError, then look at the error that reaches the guest.",
+            "line": 0
+          }
+        ],
+        "turns": 16,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh",
+              "path": "package-loam/src",
+              "output_mode": "content",
+              "-i": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5023
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolve_member_type|fn emitting|resolve_type_preserving_local_newtypes",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1735
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 4330,
+              "limit": 210
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 9435
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 1720,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3634
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "export_func_in_instance_type|component_interfaces\\.insert|fn is_dependency_import",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1652
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2030,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3207
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2290,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2635
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn local_newtype_base|fn resolve_newtype_ref|fn resolve_type\\b|fn source_interface",
+              "path": "wado-compiler/src/component_model.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7007
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+              "offset": 60,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3077
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/synthesis/cm_binding.rs",
+              "offset": 830,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1712
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "[Oo]ffset|Start|start",
+              "path": "wado-playground/web/shims/webgpu.js",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 541
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/shims/webgpu.js"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 19974
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resource gpu-supported-features|set-bind-group:|has: func|copy-buffer-to-buffer:|map-async:",
+              "path": "wado-compiler/lib",
+              "output_mode": "content",
+              "-A": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "gpu-supported-features|set-bind-group|copy-buffer-to-buffer\"",
+              "path": "wado-compiler/lib/wasi/webgpu",
+              "output_mode": "content",
+              "-A": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 4610
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-playground/web/test-browser.mjs",
+              "offset": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4314
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn import_type_gen",
+              "path": "wado-compiler/src/codegen/component.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 883
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "type ByteList",
+              "path": "wado-compiler/lib",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 277
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-loam/src/runtime/webgpu.wado",
+              "offset": 6270,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 2443
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "unary_wgsl\\(|tanh_wgsl\\(",
+              "path": "package-loam/src/runtime/webgpu.wado",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 963
+          }
+        ],
+        "usage": {
+          "input_tokens": 34,
+          "output_tokens": 10075,
+          "cache_creation_input_tokens": 54228,
+          "cache_read_input_tokens": 586408,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001093,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 582,
+              "cache_creation_input_tokens": 12821,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.408750625,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 325,
+              "cache_creation_input_tokens": 3884,
+              "cache_read_input_tokens": 17396,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.204495995,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 366,
+              "cache_creation_input_tokens": 5634,
+              "cache_read_input_tokens": 21280,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.784287679,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 1049,
+              "cache_read_input_tokens": 26914,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.649707572,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 438,
+              "cache_creation_input_tokens": 2477,
+              "cache_read_input_tokens": 27963,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.567387678,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 354,
+              "cache_creation_input_tokens": 3398,
+              "cache_read_input_tokens": 30440,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.113885885,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 322,
+              "cache_creation_input_tokens": 1530,
+              "cache_read_input_tokens": 33838,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.085245119,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 855,
+              "cache_creation_input_tokens": 1044,
+              "cache_read_input_tokens": 35368,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.891809193,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 64,
+              "cache_creation_input_tokens": 1096,
+              "cache_read_input_tokens": 36412,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.752615421,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2552,
+              "cache_creation_input_tokens": 9243,
+              "cache_read_input_tokens": 37508,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.574469069,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 161,
+              "cache_creation_input_tokens": 2561,
+              "cache_read_input_tokens": 46751,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.889147162,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 682,
+              "cache_creation_input_tokens": 2818,
+              "cache_read_input_tokens": 49312,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.005900536,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 512,
+              "cache_creation_input_tokens": 2538,
+              "cache_read_input_tokens": 52130,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.001926382,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 620,
+              "cache_creation_input_tokens": 873,
+              "cache_read_input_tokens": 54668,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.459413828,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 606,
+              "cache_creation_input_tokens": 771,
+              "cache_read_input_tokens": 55541,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.747398961,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1421,
+              "cache_creation_input_tokens": 2491,
+              "cache_read_input_tokens": 56312,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-playground/web/test-browser.mjs:24 , wado-compiler/src/component_model.rs:3975 fn resolve_member_type, package-loam/src/runtime/graph_cases.wado:160 fn elementwise, wado-compiler/src/codegen/component.rs:2227 fn export_func_in_instance_type, wado-playground/web/test-node.mjs:56 , wado-playground/web/playground.js:54 , wado-compiler/src/codegen/component.rs:2773 fn generate_cm_world_func_imports, wado-playground/web/shims/map.js:1 , wado-compiler/tests/integration/cm_newtype_boundary.rs:90 fn lib_import_adds_no_newtype_to_its_interface",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "tanh\\(",
+              "path": "package-loam/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 958
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 453,
+          "cache_creation_input_tokens": 6171,
+          "cache_read_input_tokens": 14500,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001032,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 323,
+              "cache_creation_input_tokens": 5350,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.409569308,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 130,
+              "cache_creation_input_tokens": 821,
+              "cache_read_input_tokens": 9925,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: package-loam/src/runtime/webgpu.wado:4856 fn attend_shader",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/component_model.rs",
+            "summary": "`define_alias` still resolves a newtype's base with `resolve_type_preserving_local_newtypes`. An imported interface's newtype over `ByteList`, such as `wasi:http/types`' `pub type FieldValue = ByteList`, therefore adds a `byte-list` type that the import's WIT does not declare.",
+            "detail": "This change makes record fields, variant payloads and function signatures of a CM-source interface peel local newtypes through `resolve_member_type(owner, …)`. `define_alias` (line 4486) does not take that path: it always preserves local newtypes. `export_provided_types` calls `define_alias(interface=\"wasi:http/types\", \"FieldValue\", \"field-value\", ByteList)`. The base stays `ByteList`, `ast_type_to_cm` finds it through `local_newtype_base`, and a nested `define_alias` exports `byte-list` into the imported `wasi:http/types` instance type. That is the defect the commit 'keep an import's interface to the types its WIT names' sets out to fix: a stray `byte-list` in an import's interface, which made jco panic. Only the field, payload and parameter positions are covered. The fix would be to resolve the base with `resolve_member_type(owner, base)`. How to show it: compile any program that imports `wasi:http/types` and reaches `FieldValue`, decode it with `wit_component::decode`, and check whether the interface holding `fields` lists `byte-list`. That is the same check `lib_import_adds_no_newtype_to_its_interface` makes for `core:message`. I did not confirm it at runtime: my probe would not compile, because the `--lib` world rejected `Fields` and the http fixture needs a `run` entry point.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+            "summary": "Guest-callback lifts still lower a dependency import's operation signatures with `resolve_type_preserving_local_newtypes`, so a `list<u8>` parameter or result, which the binding spells `ByteList`, adds a `byte-list` alias to an interface whose WIT has none.",
+            "detail": "Guest callbacks exist only for `is_dependency_guest_import` interfaces. These are CM sources whose bindings come from WIT through wado-from-idl, which maps `list<u8>` to `ByteList`. `export_func_in_instance_type` was switched to `resolve_member_type(&interface, ty)` so that an import keeps exactly the types its WIT names. The `val_type` closure here (line 95) was not switched, so top-level `ByteList` parameters and results are kept and `define_alias` exports `byte-list` into the instance the guest supplies for the dependency's import. The record and variant members it reaches are now peeled, so the same signature is lowered inconsistently. How to show it: build a program whose dependency imports a guest effect operation that takes `list<u8>`, then decode the nested instance's type exports. I expect a `byte-list` entry. I have not tested this.",
+            "line": 0
+          }
+        ],
+        "turns": 30,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn is_cm_source|fn resolve_type_impl|resolve_member_type|resolve_type_preserving_local_newtypes",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1788
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 3800,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13101
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 1725,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3234
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2215,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2063
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn local_newtype_base",
+              "path": "wado-compiler/src/component_model.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3984
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/synthesis/cm_binding.rs",
+              "offset": 825,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2099
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+              "offset": 60,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3493
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "guest callback|GuestCallback",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1777
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/synthesis/effect_dispatch.rs",
+              "offset": 560,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2577
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "exported_cm_type_names",
+              "path": "wado-compiler/src/synthesis/cm_binding.rs",
+              "output_mode": "content",
+              "-B": 5,
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 3336
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ByteList",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2828
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"ByteList\"",
+              "output_mode": "content",
+              "glob": "**/*.rs",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 247
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "export_func_in_instance_type\\(|lib_export_types",
+              "path": "wado-compiler/src/codegen/component.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 293
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2040,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1666
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2300,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2116
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2940,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2568
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn export_provided_types|fn import_type_gen",
+              "path": "wado-compiler/src/codegen/component.rs",
+              "output_mode": "content",
+              "-A": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 3534
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 4464,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 3750
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^\\s*(pub )?type \\w+ = ByteList",
+              "glob": "**/*.wado",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 303
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "byte-list",
+              "path": "wado-compiler",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 617
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/cm_newtype_boundary.rs",
+              "offset": 60,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 5604
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "FieldValue",
+              "path": "wado-compiler/lib/wasi/http/types.wado",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 523
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/cm_newtype_boundary.rs",
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 1412
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-compiler/tests/integration/main.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 40
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/cm_newtype_boundary.rs",
+              "offset": 250,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 2570
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Fields::new\\(\\)|\\.append\\(",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 5,
+              "glob": "*http*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 597
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/http_client_advanced.wado",
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 1134
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/cm_newtype_boundary.rs.probe",
+              "content": "unused"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 66
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^mod cm_newtype_boundary",
+              "path": "wado-compiler/tests/integration/main.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 28
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/main.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 25,
+            "bytes": 1966
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/main.rs",
+              "content": "//! Every wado-compiler integration test except `e2e` and `format`, in one\n//! binary. Those two stay separate because ci.yml and `mise run test-format`\n//! select them by target name.\n\n#![allow(unused_crate_dependencies)]\n\nuse wado_compiler_tests as common;\n\nmod assert_capture_plan;\nmod cm_async_value_import;\nmod cm_catalog;\nmod cm_decls_across_modules;\nmod cm_donut_canary;\nmod cm_dump_user_decls;\nmod cm_interface_export_decodes;\nmod cm_newtype_boundary;\nmod cm_provider_compose;\nmod cm_reexport_type;\nmod cm_world_func_import;\nmod codegen_flags;\nmod compile_errors;\nmod digest_interop;\nmod dump_moved_spans;\nmod dump_tir_resolved;\nmod effect_check_sem;\nmod fn_dispatch_stubs;\nmod guest_effect_import;\nmod inline_decisions;\nmod int128_literal_coercion;\nmod kiln_generator_world;\nmod kiln_loader_redirect;\nmod kiln_options;\nmod lean_translate;\nmod lexer_recovery;\nmod lib_aliased_import_export;\nmod lib_ambient_stderr;\nmod lib_async_task_return_free;\nmod lib_async_void_export;\nmod lib_export_alias_user_struct_as_primitive;\nmod lib_future_payload_name_collides_with_cli;\nmod lib_snake_case_param;\nmod lib_sync_lift_post_return;\nmod loader_canonical_identity;\nmod niri;\nmod opt_loop_convergence;\nmod package_unused;\nmod probe_byte_list_alias;\nmod purity_sem;\nmod receiver_resolution_scales;\nmod semantics;\nmod serde_positional;\nmod stdlib_module_as_entry;\nmod test_name_filter;\nmod trait_query;\nmod unrestricted_resource;\nmod wasm_import_dce;\nmod wasm_module_optimize;\nmod wat;\nmod web_dom;\nmod wit;\nmod wit_bundle;\nmod wit_import_plan;\nmod zlib_interop;\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 26,
+            "bytes": 45
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/probe_byte_list_alias.rs",
+              "content": "use crate::cm_catalog::LIB_WORLD_FQ;\nuse crate::common::compile_lib_world;\nuse wado_compiler::OptLevel;\n\n#[test]\nfn probe_http_field_value_import_has_no_byte_list() {\n    let source = r#\"\nuse { Fields, FieldName, FieldValue } from \"wasi:http\";\nexport fn count(b: ByteList) -> i32 {\n    let headers = Fields::new();\n    let _ = headers.append(\"x\" as FieldName, b as FieldValue);\n    return headers.copy_all().len() as i32;\n}\n\"#;\n    let wasm = compile_lib_world(source, LIB_WORLD_FQ, OptLevel::O2, None);\n    let decoded = wit_component::decode(&wasm).expect(\"decode structural type\");\n    let resolve = decoded.resolve();\n    for (_, i) in resolve.interfaces.iter() {\n        eprintln!(\n            \"PROBE iface {:?}: {:?}\",\n            i.name,\n            i.types.keys().collect::<Vec<_>>()\n        );\n    }\n    let (_, types) = resolve\n        .interfaces\n        .iter()\n        .find(|(_, i)| i.types.contains_key(\"fields\"))\n        .expect(\"wasi:http/types is imported\");\n    assert!(\n        !types.types.contains_key(\"byte-list\"),\n        \"PROBE the import declares {:?}\",\n        types.types.keys().collect::<Vec<_>>()\n    );\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 26,
+            "bytes": 62
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler",
+                "--test",
+                "integration",
+                "probe_http_field_value",
+                "--",
+                "--nocapture"
+              ],
+              "timeout": 1500
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\nerror: no test target named `integration` in `wado-compiler` package\nhelp: available test in `wado-compiler-tests` package:\n    integration\nhelp: available test in `wado-cli` package:\n    integration\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 26,
+            "bytes": 251
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler-tests",
+                "--test",
+                "integration",
+                "probe_http_field_value",
+                "--",
+                "--nocapture"
+              ],
+              "timeout": 1700
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\n   Compiling wado-compiler-tests v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler/tests)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.38s\n     Running integration/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/f46faf11147ec8d4/out/integration-f46faf11147ec8d4)\n\nthread 'probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list' (12560) panicked at wado-compiler/tests/common.rs:894:10:\nlibrary failed to compile: Analyzer { message: \"missing resource 'Fields' required by 'Fields::new'; 5:13: missing resource 'Fields' required by 'append'; 6:12: missing resource 'Fields' required by 'copy_all'\", line: 4, column: 19, filename: Some(\"lib.wado\") }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\nerror: test failed, to rerun pass `-p wado-compiler-tests --test integration`\n</stderr>\n<stdout>\n\nrunning 1 test\ntest probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list ... FAILED\n\nfailures:\n\nfailures:\n    probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 789 filtered out; finished in 1.07s\n\n</stdout>",
+            "turn": 27,
+            "bytes": 1261
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/probe_byte_list_alias.rs",
+              "content": "use crate::common::compile_source_with_compiler_options;\nuse std::path::Path;\nuse wado_compiler::CompilerOptions;\n\n#[test]\nfn probe_http_field_value_import_has_no_byte_list() {\n    let path = concat!(\n        env!(\"CARGO_MANIFEST_DIR\"),\n        \"/fixtures/http_client_advanced.wado\"\n    );\n    let source = std::fs::read_to_string(path).unwrap();\n    let wasm = compile_source_with_compiler_options(Path::new(path), &source, CompilerOptions::default())\n        .expect(\"compile\")\n        .wasm;\n    let decoded = wit_component::decode(&wasm).expect(\"decode structural type\");\n    let resolve = decoded.resolve();\n    for (_, i) in resolve.interfaces.iter() {\n        eprintln!(\n            \"PROBE iface {:?}: {:?}\",\n            i.name,\n            i.types.keys().collect::<Vec<_>>()\n        );\n    }\n    let (_, types) = resolve\n        .interfaces\n        .iter()\n        .find(|(_, i)| i.types.contains_key(\"fields\"))\n        .expect(\"wasi:http/types is imported\");\n    assert!(\n        !types.types.contains_key(\"byte-list\"),\n        \"PROBE the import declares {:?}\",\n        types.types.keys().collect::<Vec<_>>()\n    );\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 28,
+            "bytes": 62
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler-tests",
+                "--test",
+                "integration",
+                "probe_http_field_value",
+                "--",
+                "--nocapture"
+              ],
+              "timeout": 1700
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\n   Compiling wado-compiler-tests v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler/tests)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.30s\n     Running integration/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/f46faf11147ec8d4/out/integration-f46faf11147ec8d4)\n\nthread 'probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list' (12702) panicked at wado-compiler/tests/integration/probe_byte_list_alias.rs:13:10:\ncompile: Analyzer { message: \"function `run` is required as a world entry point but is not defined. Define it with: `export fn run(...)`\", line: 1, column: 1, filename: Some(\"/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler/tests/fixtures/http_client_advanced.wado\") }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\nerror: test failed, to rerun pass `-p wado-compiler-tests --test integration`\n</stderr>\n<stdout>\n\nrunning 1 test\ntest probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list ... FAILED\n\nfailures:\n\nfailures:\n    probe_byte_list_alias::probe_http_field_value_import_has_no_byte_list\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 789 filtered out; finished in 1.06s\n\n</stdout>",
+            "turn": 28,
+            "bytes": 1308
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/main.rs",
+              "content": "//! Every wado-compiler integration test except `e2e` and `format`, in one\n//! binary. Those two stay separate because ci.yml and `mise run test-format`\n//! select them by target name.\n\n#![allow(unused_crate_dependencies)]\n\nuse wado_compiler_tests as common;\n\nmod assert_capture_plan;\nmod cm_async_value_import;\nmod cm_catalog;\nmod cm_decls_across_modules;\nmod cm_donut_canary;\nmod cm_dump_user_decls;\nmod cm_interface_export_decodes;\nmod cm_newtype_boundary;\nmod cm_provider_compose;\nmod cm_reexport_type;\nmod cm_world_func_import;\nmod codegen_flags;\nmod compile_errors;\nmod digest_interop;\nmod dump_moved_spans;\nmod dump_tir_resolved;\nmod effect_check_sem;\nmod fn_dispatch_stubs;\nmod guest_effect_import;\nmod inline_decisions;\nmod int128_literal_coercion;\nmod kiln_generator_world;\nmod kiln_loader_redirect;\nmod kiln_options;\nmod lean_translate;\nmod lexer_recovery;\nmod lib_aliased_import_export;\nmod lib_ambient_stderr;\nmod lib_async_task_return_free;\nmod lib_async_void_export;\nmod lib_export_alias_user_struct_as_primitive;\nmod lib_future_payload_name_collides_with_cli;\nmod lib_snake_case_param;\nmod lib_sync_lift_post_return;\nmod loader_canonical_identity;\nmod niri;\nmod opt_loop_convergence;\nmod package_unused;\nmod purity_sem;\nmod receiver_resolution_scales;\nmod semantics;\nmod serde_positional;\nmod stdlib_module_as_entry;\nmod test_name_filter;\nmod trait_query;\nmod unrestricted_resource;\nmod wasm_import_dce;\nmod wasm_module_optimize;\nmod wat;\nmod web_dom;\nmod wit;\nmod wit_bundle;\nmod wit_import_plan;\nmod zlib_interop;\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 29,
+            "bytes": 45
+          }
+        ],
+        "usage": {
+          "input_tokens": 62,
+          "output_tokens": 12881,
+          "cache_creation_input_tokens": 48104,
+          "cache_read_input_tokens": 1047146,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001262,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 6809,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.772469683,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 962,
+              "cache_read_input_tokens": 11384,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.821797172,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 610,
+              "cache_creation_input_tokens": 5102,
+              "cache_read_input_tokens": 12346,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.302330351,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 339,
+              "cache_creation_input_tokens": 2706,
+              "cache_read_input_tokens": 17448,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.706689438,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1403,
+              "cache_creation_input_tokens": 2083,
+              "cache_read_input_tokens": 20154,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.443740021,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 333,
+              "cache_creation_input_tokens": 3628,
+              "cache_read_input_tokens": 22237,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.424167807,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 115,
+              "cache_creation_input_tokens": 1128,
+              "cache_read_input_tokens": 25865,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.507281053,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 645,
+              "cache_creation_input_tokens": 1065,
+              "cache_read_input_tokens": 26993,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.50700244,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 268,
+              "cache_creation_input_tokens": 1955,
+              "cache_read_input_tokens": 28058,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.142939667,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 181,
+              "cache_creation_input_tokens": 1575,
+              "cache_read_input_tokens": 30013,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.836801205,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 689,
+              "cache_creation_input_tokens": 296,
+              "cache_read_input_tokens": 31588,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 46.863939312,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 321,
+              "cache_creation_input_tokens": 803,
+              "cache_read_input_tokens": 31884,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 49.362328456,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 310,
+              "cache_creation_input_tokens": 2712,
+              "cache_read_input_tokens": 32687,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.105660292,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 282,
+              "cache_creation_input_tokens": 1666,
+              "cache_read_input_tokens": 35399,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.562338738,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 303,
+              "cache_creation_input_tokens": 1836,
+              "cache_read_input_tokens": 37065,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.710293875,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 533,
+              "cache_creation_input_tokens": 461,
+              "cache_read_input_tokens": 38901,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 62.68023864,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 117,
+              "cache_creation_input_tokens": 828,
+              "cache_read_input_tokens": 39362,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.774651915,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 440,
+              "cache_creation_input_tokens": 2442,
+              "cache_read_input_tokens": 40190,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.545892767,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 165,
+              "cache_creation_input_tokens": 1359,
+              "cache_read_input_tokens": 42632,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.358390437,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 132,
+              "cache_creation_input_tokens": 188,
+              "cache_read_input_tokens": 43991,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.549431062,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 203,
+              "cache_creation_input_tokens": 1201,
+              "cache_read_input_tokens": 44179,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 72.522094588,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 94,
+              "cache_creation_input_tokens": 474,
+              "cache_read_input_tokens": 45380,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.50333842,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 98,
+              "cache_creation_input_tokens": 538,
+              "cache_read_input_tokens": 45854,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 74.56417178,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 218,
+              "cache_creation_input_tokens": 136,
+              "cache_read_input_tokens": 46392,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 77.015822203,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 90,
+              "cache_creation_input_tokens": 239,
+              "cache_read_input_tokens": 46528,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 78.000517271,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1526,
+              "cache_creation_input_tokens": 1013,
+              "cache_read_input_tokens": 46767,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.46613159,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 116,
+              "cache_creation_input_tokens": 1746,
+              "cache_read_input_tokens": 47780,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 136.275243613,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 861,
+              "cache_creation_input_tokens": 691,
+              "cache_read_input_tokens": 49526,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 188.388882259,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 902,
+              "cache_creation_input_tokens": 1534,
+              "cache_read_input_tokens": 50217,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 195.275288991,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1288,
+              "cache_creation_input_tokens": 928,
+              "cache_read_input_tokens": 51751,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-compiler/src/component_model.rs:4423 fn define_variant",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+            "summary": "Guest-callback function signatures still lower their params and results with `resolve_type_preserving_local_newtypes`. Records and variants of the same interface now use `resolve_member_type(owner, …)`, so a local newtype such as `ByteList` is still exported as a `byte-list` alias there.",
+            "detail": "The change routes record fields, variant payloads and `export_func_in_instance_type` through `resolve_member_type`. That call peels local newtypes whenever the owning interface's WIT is fixed by someone else (`is_cm_source(owner)`, which covers `is_dependency_import`). The instance that guest_callbacks.rs builds for an interface a component dependency imports was not changed: its `val_type` closure (line 95) still calls `resolve_type_preserving_local_newtypes`. So an operation of that interface that takes or returns `ByteList` (or another local newtype) declares a named `byte-list` type that the dependency's WIT does not have. A record field of the same type in the same instance comes out as plain `list<u8>`, because `define_record` now peels it. This is the mismatch the commit fixes for imports, where jco panicked on an interface declaring a type its WIT lacks. Here it remains for the instance supplied to a dependency.\n\nTo show it: build a program that defines a guest-effect interface imported by a component dependency, with an operation taking `ByteList`. Inspect the guest-callback instance: it exports a `byte-list` type the dependency's WIT does not name, while a record field of that type in the same instance is `list<u8>`. Not verified by running.",
+            "line": 0
+          }
+        ],
+        "turns": 13,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_type_impl|fn is_cm_source|fn resolve_type_preserving_local_newtypes|resolve_member_type",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 845
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 3800,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 13101
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 4400,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4726
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn split_specifier|component_interfaces\\.insert|fn is_dependency_import",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4130
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 2610,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 8566
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/module_source.rs",
+              "offset": 870,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2363
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 2200,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3193
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolve_type_preserving_local_newtypes|local_newtype_base\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1985
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/component_model.rs",
+              "offset": 3200,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 7350
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component.rs",
+              "offset": 1715,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 4067
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn type_key",
+              "path": "wado-compiler/src/component_model.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn type_key",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3394
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "type ByteList",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 716
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+              "offset": 60,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3493
+          }
+        ],
+        "usage": {
+          "input_tokens": 28,
+          "output_tokens": 5824,
+          "cache_creation_input_tokens": 34542,
+          "cache_read_input_tokens": 326370,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000972,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 170,
+              "cache_creation_input_tokens": 6779,
+              "cache_read_input_tokens": 4575,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.796368322,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 545,
+              "cache_read_input_tokens": 11354,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.643079788,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 754,
+              "cache_creation_input_tokens": 7199,
+              "cache_read_input_tokens": 11899,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.332179185,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 2451,
+              "cache_read_input_tokens": 19098,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.333774673,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 303,
+              "cache_creation_input_tokens": 3338,
+              "cache_read_input_tokens": 21549,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.883277484,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 803,
+              "cache_creation_input_tokens": 2749,
+              "cache_read_input_tokens": 24887,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.116979658,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 1660,
+              "cache_read_input_tokens": 27636,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.276079352,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 332,
+              "cache_creation_input_tokens": 3160,
+              "cache_read_input_tokens": 29296,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.383926321,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 849,
+              "cache_creation_input_tokens": 1836,
+              "cache_read_input_tokens": 32456,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.592074392,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 127,
+              "cache_creation_input_tokens": 858,
+              "cache_read_input_tokens": 34292,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.798798578,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 434,
+              "cache_creation_input_tokens": 1539,
+              "cache_read_input_tokens": 35150,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.926582462,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 299,
+              "cache_creation_input_tokens": 800,
+              "cache_read_input_tokens": 36689,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.711915931,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1328,
+              "cache_creation_input_tokens": 1628,
+              "cache_read_input_tokens": 37489,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-compiler/src/component_model.rs:4497 fn define_record",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "When `setBindGroup` gets a start past the end of the offsets and no length, the default length is negative. The browser then throws a TypeError, which `set-bind-group-error-kind` has no case for, so the program traps instead of getting `Err(RangeError)`.",
+        "detail": "`setBindGroup(index, group, offsets = [], start = 0n, length = offsets.length - Number(start))` computes the default length with no lower bound. The browser's `dynamicOffsetsDataLength` is `[EnforceRange] GPUSize32`. Two calls show it. `pass.set_bind_group(0, Some(&g), Some([256]), Some(2), null)` passes length -1. A call with `offsets: null, start: Some(1)` passes 0 - 1. In both cases WebIDL throws a TypeError before the range check that would raise a RangeError. `failure()` turns that into `{ tag: \"type-error\" }`. `SetBindGroupErrorKind` has only `range-error`, so jco cannot lower the result and the call traps. To fix it, clamp the default to 0 with `Math.max(0, …)`, or check `start > offsets.length` first and throw a RangeError. The test only tries a start that lies inside the offsets.",
+        "line": 0
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "`failure` turns any thrown JS error name into a variant tag without checking that the function's WIT error kind has that case, so an unexpected exception traps in jco's lowering instead of coming back as an `Err`.",
+        "detail": "`fallible` and `fallibleAsync` wrap every exception as `{ kind: { tag: kebab(error.name) } }`, no matter which function threw. Each WIT error-kind variant is narrow: `set-bind-group` has only `range-error`, `write-buffer` only `operation-error`, `unmap` only `abort-error`, and `pop-error-scope` only `operation-error`. A TypeError from WebIDL argument conversion becomes the tag `type-error`. Examples are an `[EnforceRange]` violation, an invalid descriptor passed to `createQuerySet`, or bad arguments to `writeBuffer` or `getMappedRange`. Any other DOMException the browser throws gives some other unknown name. jco rejects the unknown case and throws or traps, so a Wado program that matches on `Err` crashes instead.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/component_model.rs",
+        "summary": "`define_alias` still resolves a newtype's base with `resolve_type_preserving_local_newtypes`. An imported interface's newtype over `ByteList`, such as `wasi:http/types`' `FieldValue`, therefore adds a `byte-list` type that the import's WIT does not declare.",
+        "detail": "This change makes record fields, variant payloads and function signatures of a CM-source interface peel local newtypes through `resolve_member_type(owner, …)`. `define_alias` (line 4486) does not take that path and always keeps local newtypes. `export_provided_types` calls `define_alias` for `FieldValue = ByteList`. A nested `define_alias` then exports `byte-list` into the imported `wasi:http/types` instance type. That is the same stray type, the one that made jco panic, which the commit sets out to fix. Resolving the base with `resolve_member_type(owner, base)` would fix it.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/codegen/component/guest_callbacks.rs",
+        "summary": "Guest-callback function signatures still lower their params and results with `resolve_type_preserving_local_newtypes`, so a `ByteList` parameter or result adds a `byte-list` alias to a dependency's interface whose WIT has none.",
+        "detail": "Guest callbacks exist only for dependency-imported CM-source interfaces, whose bindings map `list<u8>` to `ByteList`. `export_func_in_instance_type`, record fields and variant payloads were switched to `resolve_member_type`, which peels local newtypes for such interfaces. The `val_type` closure here (line 95) was not switched. It keeps top-level `ByteList` and exports `byte-list` into the instance supplied to the dependency, while a record field of the same type in that instance becomes plain `list<u8>`. This is the jco-panicking mismatch the commit fixes for imports.",
+        "line": 0
+      },
+      {
+        "file": "package-loam/src/runtime/webgpu.wado",
+        "summary": "`tanh_wgsl` clamps its argument before `tanh`, but WGSL's `clamp` (min/max) need not keep a NaN, so `Tanh` of a NaN can come out as ±1 on a WebGPU device instead of NaN.",
+        "detail": "`tanh(clamp(v, -10.0, 10.0))` is `min(max(v, -10), 10)`. WGSL leaves NaN handling in min and max to the implementation, and most backends return the non-NaN operand. A NaN reaching Tanh, GELU with tanh, or the attention softcap (around line 4981) therefore becomes a finite ±1. The CPU and HLO paths (`f32::tanh`) and the old WGSL give NaN for the same input. This hides upstream NaNs and makes the backends disagree. The file elsewhere preserves NaN on purpose (`ordered_`, `maximum_`, `minimum_`). A fix that keeps NaN: `select(tanh(clamp(v,-10,10)), v, v != v)`.",
+        "line": 0
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "WebRecord keeps its entries in a plain object, so `keys`, `values` and `entries` list integer-like keys first in numeric order, not in the order they were added.",
+        "detail": "`Object.keys` on the `Object.create(null)` store always puts array-index keys first, in ascending order. Pipeline-override constants are commonly keyed by numeric `@id`. After `add(\"5\", 1.0)`, `add(\"1\", 2.0)`, `add(\"x\", 3.0)`, `keys()` returns `[\"1\", \"5\", \"x\"]` instead of `[\"5\", \"1\", \"x\"]`. That differs from WebIDL record order and from the wasmtime host, so a program behaves differently in the playground than in `wado run`. A `Map` would keep insertion order.",
+        "line": 0
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "`GpuSupportedFeatures.has` passes the guest's WIT feature name to the browser unchanged, so features renamed in `RENAMED` (`texture-compression-bc-sliced3d`, `texture-compression-astc-sliced3d`) always answer false.",
+        "detail": "`calls(GpuSupportedFeatures, { has: same })` sends the string through `toNative`, which leaves strings as they are. The renaming in `RENAMED` is applied only to `requiredFeatures`. On an adapter that supports `texture-compression-bc-sliced-3d`, `has(\"texture-compression-bc-sliced3d\")` returns false, yet requesting that feature succeeds. A program that checks for a feature before requiring it therefore never uses it in the playground. The argument to `has` should go through `enumToNative`.",
+        "line": 0
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "RecordOptionGpuSize64 stores a gpu-size64 as a JS Number, so `get`, `values` and `entries` return a different u64 than the one added once it is above 2^53.",
+        "detail": "`add` passes the value through `toNative`, which turns a bigint into `Number(value)`, and `stored` converts it back with `BigInt(size)`. Any value above Number.MAX_SAFE_INTEGER is silently rounded. For example, `add(\"maxBufferSize\", Some(u64::MAX))` reads back through `get` as a rounded value, with no error. Keeping the bigint in the record and converting only when the record is handed to WebGPU would avoid this.",
+        "line": 0
+      },
+      {
+        "file": "wado-playground/web/shims/webgpu.js",
+        "summary": "On a browser without WebGPU, Gpu's `getPreferredCanvasFormat` and `wgslLanguageFeatures` throw a TypeError instead of degrading the way `requestAdapter` does.",
+        "detail": "`getGpu` wraps `navigator.gpu`, which is undefined when the browser has no WebGPU. `requestAdapter` guards this with `?.` and returns none. The `calls` and `reads` methods access `this[OBJECT][name]` with no guard, so they throw and the guest traps. This happens in Safari or Firefox without WebGPU when a program calls `get_preferred_canvas_format()` or `wgsl_language_features()` before checking for an adapter. Likewise, `device.adapterInfo` is undefined on Chromium builds older than 132, so every `GpuAdapterInfo` method throws there.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 14706,
+    "output_tokens": 841,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
