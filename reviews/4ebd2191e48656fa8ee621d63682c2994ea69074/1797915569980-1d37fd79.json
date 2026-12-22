@@ -1,0 +1,3564 @@
+{
+  "base": "feb36b6699dd05df360e349ce3a3b0635ec5cfb7",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "In `semantics_of_erased`, `provided_imports` logs a refused provider directive into the same `Logger` that the analysis then uses, so the analysis sees errors already counted, bails, and returns a partial `Semantics`; in the LSP every other diagnostic and all type and cursor facts for the file disappear.",
+        "detail": "`semantics_of_erased` now calls `provided_imports(&mut loaded, &logger)` and passes the same `logger` to `semantics_with_logger`. A refused directive calls `logger.error(...)`, which raises the error count. Phases that check `logger.has_errors()` (`bind.rs:564`, `stmt.rs:475` `reject_unresolved_annotation`, `infer_hole.rs:1950`) then treat the program as already failed, and the analysis returns `Semantics::partial` with `state` set to `None`. A probe calling `semantics_of` on `use { f } from \"./dep.wado\" with { provider: \"./p.wado\" };` plus a function with `let x: Nope = 1; let y: i32 = \"s\";` reported only `ImportAttrInvalid` (is_complete=false). Without the `with` clause it reports UnknownType 'Nope', a TypeMismatch and MissingReturn. So one bad `provider` attribute hides every other diagnostic in the editor; `check_semantics` returns empty because `state` is `None`, and hover and go-to-definition lose their facts. The LSP path never ran this check before, so this is a regression from this PR. The batch compiler bails here anyway, but this path is meant to keep analyzing. Collecting the directive diagnostics on a separate logger, or reporting them after the analysis, keeps the shared error count from changing what the analysis does.",
+        "line": 1685
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "`provided_imports(...).unwrap_or_default()` in `semantics_of_erased` drops every provided interface when any one provider directive is refused, so the LSP and `wado doc` report false 'missing effect' errors at calls through the valid providers, and only the first bad directive is reported.",
+        "detail": "`provider_directives` returns `Err(Bail)` at the first directive it refuses: the import is not a component, imports no guest effect, or imports several. `unwrap_or_default()` then replaces the whole result with an empty set. That set is stored in `Semantics::provided_import_fqs`, which `check_semantics`, `check_purity_semantic`, `EffectQuery::new`, `OwnedEffectData::of_semantics` and `build_tir` now read. In a file with two `use … with { provider: … }` directives where only one is malformed, the well-formed one stops discharging its guest effect too. Every call through it, such as `Hlc::wrap(...)` with no handler, is flagged `missing effect '<Iface>' required by …` in the editor and in `wado doc` via `check_analyzed`, next to the one real `ImportAttrInvalid` error. These errors point at correct code and disappear once the bad directive is fixed. Later bad directives get no diagnostic because the loop stops at the first. The comment says only a refused directive \"supplies nothing\", but the accepted directives are thrown away as well. The partial-analysis bail on a shared logger currently hides this, but it shows once that is fixed. Collecting the directives one by one and skipping only the refused ones keeps the valid interfaces.",
+        "line": 1685
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "The analysis treats an effect as supplied by a provider without checking that the provider file exists or compiles, so `wado doc` writes a page and the LSP shows no error for a program that `wado compile` rejects.",
+        "detail": "`semantics_of_erased` gets `provided_import_fqs` from `provided_imports`, which only checks the `use` directive: the dependency is a component that imports exactly one guest effect. It never opens or compiles the provider file. The batch compiler reaches its provided set only through `resolve_inline_providers`, which loads and compiles the provider and fails if it cannot. After this change, `check_semantics`, `check_effects_semantic` and `check_analyzed` (used by `wado doc`) discharge the effect anyway. Tested: `use { Hlc } from \"./hlc.wasm\" with { type: \"wasm\", provider: \"./does_not_exist.wado\" }; pub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }` makes `wado doc` exit 0 and print the page, while `wado compile` fails because it cannot read the provider. The fixture `provider_not_found.wado` behaves the same in the LSP, with no diagnostic. A provider that fails to compile, or does not implement the interface, passes the same way. This breaks the first commit's promise that `wado doc` writes a page only for a program that passes the body checks.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "`semantics_of_erased` treats every `provider` directive as supplying its interface, but the compile pipeline ignores provider directives inside a provider build (`options.is_provider`), so for a provider file the LSP and `wado doc` accept a program that `wado compile` rejects.",
+        "detail": "`semantics_of_erased` always calls `provided_imports` and stores the interfaces in `Semantics.provided_import_fqs`, which the effect check (`check_semantics` in the LSP, `check_analyzed` in doc) treats as handled. The batch path works differently. `compile_erased`/`compile` calls `resolve_inline_providers` only when `!options.is_provider` (lib.rs:1570), and `compile_after_load` builds its provided set from `options.providers`. Each inline provider is compiled with `is_provider: true`, so a provider file's own `provider` directives are never resolved and supply nothing. To show it: write a provider `p.wado` containing `use \"dep\" with { provider: \"./q.wado\" }` that calls an operation of dep's guest effect without a handler, and reference `p.wado` as a provider from `main.wado`. `wado compile main.wado` reports the missing effect in `p.wado`, while `wado doc p.wado` and the LSP accept it. This applies only to provider files that write their own provider directives, and depends on how nested providers are meant to behave.",
+        "line": 1685
+      },
+      {
+        "file": "wado-compiler/src/lib.rs",
+        "summary": "`check_analyzed`, which `wado doc` now runs, reports through a new `Logger` that never got the analysis' parses or asset origins, so an effect, move or write error can name the wrong file and skip the asset-binding remap.",
+        "detail": "`semantics_with_logger` calls `logger.register_parses(&space_modules)` and `register_asset_origins` before any phase reports. `Logger::attributed` finds a span's file by looking up the span's own parse, and `at_asset_origin` moves a diagnostic in an asset's bindings onto the importing `use`. `check_analyzed` builds `Logger::new(host, LogLevel::default())` with neither registered, so errors from `check_effects_and_moves` keep whatever file their producer gave them. Two cases go wrong. A body walked away from home, such as a trait's default method synthesized into an impl in another module, is reported against the walking module's file. An error in a wasm asset's bindings is not rewritten to `in the bindings of ...` at the importing `use`. The batch compile reports through the logger that holds the parses, so `wado doc` and `wado compile` point at different places for the same fault. To show it, put an effect violation in a trait default method declared in module A and implemented in module B, then compare the file each tool names. Registering `sem.space_modules` on the new logger fixes the parse lookup. The asset origins are already taken out of the `LoadResult` by then, so they would have to be kept on `Semantics` to be registered again.",
+        "line": 1858
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 6276,
+      "output_tokens": 2870,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "`semantics_of_erased` drops every provider directive when any single one is refused, so the LSP and `wado doc` then report false 'missing effect' errors for the providers that were valid.",
+            "detail": "The new `semantics_of_erased` calls `provided_imports(&mut loaded, &logger).unwrap_or_default()`. `provider_directives` returns `Err` at the first directive it refuses: one whose import is not a component, imports no guest effect, or imports several. When that happens, `unwrap_or_default()` replaces the whole result with an empty set. That set is stored in `Semantics::provided_import_fqs` and, after this change, read by `OwnedEffectData::of_semantics` and by `build_tir`. So if a program has two `use … with { provider: … }` directives and only one is malformed, the analysis drops the well-formed one as well. Every call that relies on it, such as `Hlc::wrap(...)` with no handler, is then flagged 'missing effect' in the editor. The comment above the call says only a refused directive \"supplies nothing\", but the code also throws away the directives that were accepted. Because only the first refusal is reported, a single bad directive gives one real error followed by a run of misleading effect errors at unrelated call sites. To see it: open a file with one valid and one invalid provider directive in the LSP, and the effect diagnostics show up at the valid provider's call sites. Fix it by collecting the directives that were accepted instead of failing at the first error.",
+            "line": 0
+          }
+        ],
+        "turns": 14,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs|provided_imports\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3647
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1640,
+              "limit": 360
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 15906
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1862,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8824
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_of_erased\\(|semantics_of\\(|fn semantics_for_world|provider_directives\\(|fn semantics\\b",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1080
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1590,
+              "limit": 95
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4245
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1545,
+              "limit": 95
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3943
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_for_world\\(|semantics::semantics\\(|wado_compiler::semantics\\(|check_analyzed",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1722
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 200,
+              "limit": 560
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 22439
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 3100,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3406
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_effects_and_moves\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 4,
+              "-A": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1144
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 2060,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 5305
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn with_log_level|fn has_errors|fn emit_diagnostic|log_level",
+              "path": "wado-cli/src/compiler_host.rs",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3367
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "library_exports",
+              "path": "wado-compiler/src/effect_check.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1124
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_semantics|OwnedEffectData::of_semantics|of_semantics\\(",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1223
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_with_logger\\(",
+              "output_mode": "content",
+              "glob": "*.rs",
+              "-A": 9
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3218
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/orchestration.rs",
+              "offset": 1960,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1419
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 2270,
+              "limit": 65
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2754
+          }
+        ],
+        "usage": {
+          "input_tokens": 30,
+          "output_tokens": 7776,
+          "cache_creation_input_tokens": 55311,
+          "cache_read_input_tokens": 493534,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001258,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 125,
+              "cache_creation_input_tokens": 15018,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.076828974,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 1723,
+              "cache_read_input_tokens": 15018,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.082262212,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 494,
+              "cache_creation_input_tokens": 10462,
+              "cache_read_input_tokens": 16741,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.719111523,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 1009,
+              "cache_read_input_tokens": 27203,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.780348724,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 400,
+              "cache_creation_input_tokens": 3574,
+              "cache_read_input_tokens": 28212,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.041163378,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1209,
+              "cache_read_input_tokens": 31786,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.331382451,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1451,
+              "cache_creation_input_tokens": 9233,
+              "cache_read_input_tokens": 32995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.038957486,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 3487,
+              "cache_read_input_tokens": 42228,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.543344043,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 385,
+              "cache_creation_input_tokens": 2210,
+              "cache_read_input_tokens": 45715,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.181480389,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 368,
+              "cache_creation_input_tokens": 1743,
+              "cache_read_input_tokens": 47925,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.056472344,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 436,
+              "cache_creation_input_tokens": 846,
+              "cache_read_input_tokens": 49668,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 46.518488094,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 406,
+              "cache_creation_input_tokens": 999,
+              "cache_read_input_tokens": 50514,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.230111908,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 140,
+              "cache_creation_input_tokens": 2503,
+              "cache_read_input_tokens": 51513,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.915557054,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2941,
+              "cache_creation_input_tokens": 1295,
+              "cache_read_input_tokens": 54016,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-compiler/src/lib.rs:1851 fn check_analyzed, wado-compiler/src/lib.rs:1768 fn provided_imports, wado-compiler/src/effect_check.rs:1114 fn of_semantics, wado-cli/src/doc.rs:310 fn analyze, wado-cli/src/doc.rs:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "`semantics_of_erased` treats every `provider` directive as supplying its interface, but the compile pipeline skips provider directives in a provider build (`options.is_provider`), so for a provider file the LSP and `wado doc` can accept a program that `wado compile` rejects.",
+            "detail": "`semantics_of_erased` now always calls `provided_imports` and passes the interfaces it gets to `semantics_with_logger`, which stores them in `Semantics.provided_import_fqs`. The effect check (`check_semantics` in LSP, `check_analyzed` in doc) then treats those interfaces as handled. The batch compile works differently. `compile` calls `resolve_inline_providers` only when `!options.is_provider`, and `compile_after_load` builds its provided set from `options.providers`. So when a provider component is compiled on demand, directives inside the provider file supply nothing. To see it: take a provider file that itself has `use ... with { provider: \"./q.wado\" }` for a dependency that imports one guest effect, and calls that dependency. `wado doc` and the LSP report no unhandled-effect error for it. Compiling it as a provider (the reentrant leaf build) does report one, because that interface is not in the provided set there. The two sides no longer agree on which effects count as handled. This finding is low confidence: it only applies to provider files that write their own provider directives.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn check_analyzed|check_effects_and_moves\\(|semantics_with_logger\\(|provided_import_fqs|fn semantics_of_erased|semantics_of_erased\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3545
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1850,
+              "limit": 210
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 9258
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 1100,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2019
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1590,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3776
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 3120,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2013
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_of\\b|semantics_for_world|check_semantics|check_analyzed|provided_import",
+              "glob": "!wado-compiler/src/lib.rs",
+              "output_mode": "content",
+              "path": ".",
+              "type": "rust"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5188
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 200,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4852
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 540,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1636
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn with_log_level|fn emit_diagnostic|log_level",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "glob": "*host*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 888
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/compiler_host.rs",
+              "offset": 570,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1318
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/compiler_host.rs",
+              "offset": 735,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1561
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/dependency_snapshot.rs",
+              "offset": 150,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2246
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 330,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 4711
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/orchestration.rs",
+              "offset": 1960,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1882
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "snapshot_modules|is_snapshot_module",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 650
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn register_parses|fn error\\b|fn error<|parses",
+              "path": "wado-compiler/src/logger.rs",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 3468
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "providers\\s*[:=]|\\.providers\\b",
+              "path": ".",
+              "type": "rust",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1059
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1555,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 3163
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "doc",
+                "--search",
+                "unwrap_or"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado doc --search unwrap_or`\n</stderr>\n<stdout>\ncore:prelude  Option::unwrap_or\n    pub fn unwrap_or(self, default: T) -> T\ncore:prelude  Result::unwrap_or\n    pub fn unwrap_or(self, default: T) -> T\ncore:prelude  Option::unwrap_or_else\n    #[unavailable(\"a closure hides its cost at the call site; write `match` when the fallback must not be evaluated\")]\n    pub fn unwrap_or_else(&self)\ncore:prelude  Result::unwrap_or_else\n    #[unavailable(\"a closure hides its cost at the call site; write `match` to read the `Err` value or to skip building a fallback\")]\n    pub fn unwrap_or_else(&self)\n</stdout>",
+            "turn": 14,
+            "bytes": 766
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 6831,
+          "cache_creation_input_tokens": 40851,
+          "cache_read_input_tokens": 458218,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000109,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 241,
+              "cache_creation_input_tokens": 11538,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.770369517,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 1908,
+              "cache_read_input_tokens": 15805,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.799547347,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 499,
+              "cache_creation_input_tokens": 5084,
+              "cache_read_input_tokens": 17713,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.125807243,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 502,
+              "cache_creation_input_tokens": 2928,
+              "cache_read_input_tokens": 22797,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.026650351,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 348,
+              "cache_creation_input_tokens": 2899,
+              "cache_read_input_tokens": 25725,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.877962762,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 667,
+              "cache_creation_input_tokens": 2984,
+              "cache_read_input_tokens": 28624,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.805964638,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 1105,
+              "cache_read_input_tokens": 31608,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.016453084,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 620,
+              "cache_creation_input_tokens": 1363,
+              "cache_read_input_tokens": 32713,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.03913378,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 623,
+              "cache_creation_input_tokens": 3602,
+              "cache_read_input_tokens": 34076,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.262460696,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 329,
+              "cache_creation_input_tokens": 1306,
+              "cache_read_input_tokens": 37678,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.706847534,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 600,
+              "cache_creation_input_tokens": 634,
+              "cache_read_input_tokens": 38984,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.72429792,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 617,
+              "cache_creation_input_tokens": 2046,
+              "cache_read_input_tokens": 39618,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.03077974,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 1105,
+              "cache_read_input_tokens": 41664,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.514237721,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 593,
+              "cache_creation_input_tokens": 1408,
+              "cache_read_input_tokens": 42769,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.533478088,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 664,
+              "cache_creation_input_tokens": 941,
+              "cache_read_input_tokens": 44177,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-compiler/src/semantics.rs:1678 fn semantics_of_erased, wado-compiler/src/semantics.rs:27 , wado-compiler/src/semantics.rs:61 struct Semantics, wado-compiler/src/lib.rs:1779 fn check_effects_and_moves, wado-compiler/src/lib.rs:1768 fn provided_imports, wado-cli/src/doc.rs:310 fn analyze",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "The analysis path used by the LSP and `wado doc` (`semantics_of_erased`) treats every `provider` directive as supplying its interface. The batch compiler counts only providers it actually built, so the two paths can disagree about which effects are discharged.",
+            "detail": "`semantics_of_erased` calls `provided_imports(&mut loaded, ..)`, which reads `provider_directives` without conditions. It stores the result in `Semantics::provided_import_fqs`, and `check_semantics` now reads that field, so the LSP and `wado doc` discharge the guest effect. The batch path (`compile_erased` → `compile_after_load`) takes its discharged set from `options.providers` instead. That list is filled only by `resolve_inline_providers`, and only when `!options.is_provider`. Each inline provider is compiled with `is_provider: true`, so a provider file's own `provider` directives are never resolved there. When the main program is built, the effect check of that provider file still requires the dependency's guest effect and fails with a missing-effect error. The same file shows no error in the editor and passes `wado doc`. Likewise, a directive whose provider file is missing or fails to compile still discharges the effect in the LSP and doc, while the build fails. To show it: write a provider `p.wado` containing `use \"dep\" with { provider: \"./q.wado\" }` and calling an operation of dep's guest effect without a handler. Reference `p.wado` as a provider from `main.wado`. `wado compile main.wado` reports the missing effect in `p.wado`, while `wado doc p.wado` and the LSP accept it. I am not sure of this: it depends on how nested providers are meant to behave.",
+            "line": 0
+          }
+        ],
+        "turns": 20,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs|provided_imports",
+              "output_mode": "content",
+              "glob": "!**/tests/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3842
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_analyzed",
+              "output_mode": "content",
+              "-C": 15,
+              "path": "wado-cli/src/doc.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2409
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1640,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3241
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1740,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1538
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1862,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8824
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn semantics_for_world|semantics_of_erased\\(|fn semantics_with_logger",
+              "output_mode": "content",
+              "path": "wado-compiler/src",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 11159
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1660,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3886
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_of\\(|semantics::semantics\\(|semantics_for_world\\(|semantics_of_erased",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1270
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 200,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 5449
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 700,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2744
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 3110,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2535
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provider_directives\\(|fn compile_providers|providers = ",
+              "output_mode": "content",
+              "path": "wado-compiler/src/lib.rs",
+              "-B": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1103
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_semantics\\(|check_effects_semantic\\(|check_purity_semantic\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1406
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 572,
+              "limit": 32
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1361
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "async fn load_doc|analyze\\(",
+              "output_mode": "content",
+              "path": "wado-cli/src/doc.rs",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 5064
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "doc",
+                "--search",
+                "map"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado doc --search map`\n</stderr>\n<stdout>\ncore:prelude  Iterator::map\n    fn map<U, effect E, F: fn mut(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with ()\ncore:prelude  Option::map\n    pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Option<U> with _\ncore:prelude  Result::map\n    pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Result<U, E> with _\ncore:collections  MapKeysRefIter\n    pub struct MapKeysRefIter<K, V>\ncore:collections  MapKeysValueIter\n    pub struct MapKeysValueIter<K, V>\ncore:collections  MapValuesRefIter\n    pub struct MapValuesRefIter<K, V>\ncore:collections  MapValuesValueIter\n    pub struct MapValuesValueIter<K, V>\ncore:collections  MapEntriesRefIter\n    pub struct MapEntriesRefIter<K, V>\ncore:collections  MapEntriesValueIter\n    pub struct MapEntriesValueIter<K, V>\ncore:collections  TreeMap\n    pub struct TreeMap<K, V>\ncore:collections  HashMap\n    pub struct HashMap<K, V>\ncore:prelude  IterMap\n    pub struct IterMap<affine I: Iterator, F>\ncore:prelude  Option::map_or\n    #[unavailable(\"the name reads as map-then-fallback while the signature takes the fallback first; write `map(f).unwrap_or(v)`\")]\n    pub fn map_or(&self)\ncore:prelude  Option::map_or_else\n    #[unavailable(\"the argument order traps the same way `map_or` does; write `map(f)` and match on the result\")]\n    pub fn map_or_else(&self)\ncore:prelude  Result::map_err\n    pub fn map_err<affine F>(self, mut f: fn mut(E) -> F with _) -> Result<T, F> with _\ncore:serde  SerializeMap\n    pub affine trait SerializeMap with ()\ncore:serde  Serializer::begin_map\n    fn begin_map(&mut self, len: i32) -> Result<Self::MapSerializer, SerializeError>\ncore:serde  DeserializeMap\n    pub affine trait DeserializeMap with ()\ncore:serde  Visitor::visit_map\n    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Self::Value, DeserializeError>\ncore:serde  Deserializer::begin_map\n    fn begin_map(&mut self) -> Result<Self::MapAccess, DeserializeError>\n… and 214 more; add a term to narrow the search\n</stdout>",
+            "turn": 10,
+            "bytes": 2220
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "target_world|world",
+              "path": "wado-compiler/src/effect_check.rs",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "providers",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 112
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "providers",
+              "path": "wado-compiler/src/lib.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 763
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1555,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2822
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1614,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 2356
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "build_after_load\\(|semantics_with_logger\\(|check_effects_and_moves\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 4,
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 8457
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs",
+              "path": "wado-compiler/src/elaborator/orchestration.rs",
+              "output_mode": "content",
+              "-B": 10,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 2067
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn inject_kiln_request_adapter",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 3822
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provider",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-i": false,
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 1052
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 1625,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 1863
+          }
+        ],
+        "usage": {
+          "input_tokens": 42,
+          "output_tokens": 8867,
+          "cache_creation_input_tokens": 54914,
+          "cache_read_input_tokens": 764292,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001079,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 296,
+              "cache_creation_input_tokens": 11377,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.902678601,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 254,
+              "cache_creation_input_tokens": 3155,
+              "cache_read_input_tokens": 15644,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.154124097,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 297,
+              "cache_creation_input_tokens": 2314,
+              "cache_read_input_tokens": 18799,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.156968044,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 275,
+              "cache_creation_input_tokens": 4019,
+              "cache_read_input_tokens": 21113,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.000096846,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 478,
+              "cache_creation_input_tokens": 5425,
+              "cache_read_input_tokens": 25132,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.616636589,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 244,
+              "cache_creation_input_tokens": 2622,
+              "cache_read_input_tokens": 30557,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.947103529,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 755,
+              "cache_creation_input_tokens": 3566,
+              "cache_read_input_tokens": 33179,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.889435125,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 352,
+              "cache_creation_input_tokens": 2339,
+              "cache_read_input_tokens": 36745,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.624316105,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 282,
+              "cache_creation_input_tokens": 1596,
+              "cache_read_input_tokens": 39084,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.622331057,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 936,
+              "cache_creation_input_tokens": 2447,
+              "cache_read_input_tokens": 40680,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.399748482,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 354,
+              "cache_creation_input_tokens": 1977,
+              "cache_read_input_tokens": 43127,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 46.657882481,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 414,
+              "cache_creation_input_tokens": 363,
+              "cache_read_input_tokens": 45104,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.577268545,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 813,
+              "cache_read_input_tokens": 45467,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.999017045,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 258,
+              "cache_creation_input_tokens": 1265,
+              "cache_read_input_tokens": 46280,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.028023318,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 520,
+              "cache_creation_input_tokens": 1166,
+              "cache_read_input_tokens": 47545,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.976231946,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 312,
+              "cache_creation_input_tokens": 4567,
+              "cache_read_input_tokens": 48711,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 62.77683891,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 738,
+              "cache_creation_input_tokens": 1173,
+              "cache_read_input_tokens": 53278,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.854999694,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 665,
+              "cache_creation_input_tokens": 2543,
+              "cache_read_input_tokens": 54451,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.586450679,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 268,
+              "cache_creation_input_tokens": 1141,
+              "cache_read_input_tokens": 56994,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.804002411,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1063,
+              "cache_creation_input_tokens": 1046,
+              "cache_read_input_tokens": 58135,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-compiler/src/effect_check.rs:543 fn check_semantics, wado-compiler/src/lib.rs:1851 fn check_analyzed, wado-compiler/src/semantics.rs:27 , wado-cli/src/doc.rs:1 , wado-compiler/src/lib.rs:1779 fn check_effects_and_moves",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "In `semantics_of_erased`, `provided_imports` logs a refused provider directive into the same `Logger` before analysis starts. The analysis then sees errors already counted, bails, and returns a partial `Semantics`, so in the LSP and other `semantics_of`/`semantics_for_world` callers every other diagnostic and all type and cursor facts for the file disappear.",
+            "detail": "`semantics_of_erased` now calls `provided_imports(&mut loaded, &logger)` and then passes the same `logger` to `semantics_with_logger`. When a directive is refused, `provider_directives` calls `logger.error(...)`, which raises the logger's error count. Phases inside `semantics_with_logger` that check `logger.has_errors()` then treat the program as already failed: `bind.rs:564`, `stmt.rs:475` (`reject_unresolved_annotation`) and `infer_hole.rs:1950`. The analysis returns `Semantics::partial`, so `state` is `None`. I checked this with a probe test that calls `semantics_of` on `use { f } from \"./dep.wado\" with { provider: \"./p.wado\" };` followed by a function containing `let x: Nope = 1; let y: i32 = \"s\";`. The host received only `ImportAttrInvalid: provider on ./dep.wado, which imports no guest effect to satisfy`, with is_complete=false. Without the `with` clause the same file reports UnknownType 'Nope', a TypeMismatch and MissingReturn. So once a user writes a bad `provider` attribute, the editor shows nothing else for the file, `check_semantics` returns empty because `state` is `None`, and hover and go-to-definition lose their facts. Before this change the LSP path never ran this check, so this regression comes from this PR. The batch compiler bails at that point anyway, but this path is meant to keep analyzing. A fix is to collect the directive diagnostics on a separate logger or report them after the analysis, so the shared error count does not change what the analysis does.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "`provided_imports(...).unwrap_or_default()` throws away the interfaces of every valid provider directive when any one directive is refused. It also reports only the first bad directive.",
+            "detail": "`provider_directives` returns `Err(Bail)` at the first directive it refuses. The new code turns that into an empty set: `unwrap_or_default()`, with the comment 'A refused directive is reported, and supplies nothing'. In a file with two `use ... with { provider: ... }` clauses where only the second is wrong, the correct first provider's interface is also no longer discharged. The effect check (`OwnedEffectData::of_semantics`, which now reads `sem.provided_import_fqs`) would then report a false `missing effect '<Iface>' required by ...` on code that is correctly provided for. Any further bad directives get no diagnostic because the loop stops at the first one. The first finding currently hides this, because the whole analysis bails, but it becomes visible as soon as that is fixed. Collecting the valid directives one by one, instead of all-or-nothing, avoids it.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "The analysis path discharges provider effects in places where a real compile would not, so editor and `wado doc` results can disagree with `wado compile`.",
+            "detail": "`compile_erased` resolves providers only when `!options.is_provider` (lib.rs:1570), and it also checks that the provider file can be read and compiled. `semantics_of_erased` calls `provided_imports` unconditionally and checks neither. Two cases follow. A provider path that does not exist (e.g. fixture `provider_not_found.wado`) still discharges the guest effect in the LSP, with no diagnostic, while the compile fails. A provider source that itself carries a `with { provider: ... }` directive gets its effect discharged during analysis, but its real build as a provider ignores that directive. So the effect check passes in the editor and in `wado doc`, but the program does not build.",
+            "line": 0
+          }
+        ],
+        "turns": 26,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn provided_imports|provided_imports\\(",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 300
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1740,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3892
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 3120,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2425
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1640,
+              "limit": 105
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4806
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_with_logger\\(|semantics_of_erased\\(|IndexSet::default\\(\\),?\\s*$",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 18958
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1590,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3776
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 2290,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2035
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn register_parses|fn error\\b|fn error\\(|parses",
+              "path": "wado-compiler/src/logger.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 458
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/logger.rs",
+              "offset": 120,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 8037
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "logger\\.(has_errors|error_count)\\(\\)",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1226
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/infer_hole.rs",
+              "offset": 1940,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 900
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/stmt.rs",
+              "offset": 460,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1117
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_semantics\\(",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 819
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 480,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 5855
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_of\\(|semantics_for_world\\(|fn semantics\\(|check_effects_and_moves\\(|build_after_load\\(",
+              "output_mode": "content",
+              "-n": true,
+              "glob": "!**/eval/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1317
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1835,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 3215
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 295,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 3320
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provider_directives\\(|is_provider",
+              "path": "wado-compiler/src/lib.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 400
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1555,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 3163
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provider: \"",
+              "output_mode": "content",
+              "-n": true,
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1906
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/kiln_loader_redirect.rs",
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 2194
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/provider_no_guest_effect.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 579
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn in_memory_host|fn diagnostics|pub fn block_on",
+              "path": "wado-compiler",
+              "output_mode": "content",
+              "-n": true,
+              "-A": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 2079
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn in_memory_host",
+              "path": "wado-compiler/tests",
+              "output_mode": "content",
+              "-n": true,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "in_memory_host",
+              "path": "wado-compiler/tests/common.rs",
+              "output_mode": "content",
+              "-n": true,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 1714
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "mod kiln_loader_redirect|fn diagnostic_messages",
+              "path": "wado-compiler/tests",
+              "output_mode": "content",
+              "-n": true,
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 1286
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/zz_provider_probe.rs",
+              "content": "#[allow(dead_code, unused_imports)]\n#[path = \"common.rs\"]\nmod common;\n\nuse common::{block_on, in_memory_host};\nuse wado_compiler::{InvocationIndex, LogLevel, load, parse, semantics_of};\n\nfn run(entry: &str) -> Vec<String> {\n    let host = in_memory_host(&[\n        (\"dep.wado\", \"pub fn f() -> i32 { 1 }\\n\"),\n        (\"p.wado\", \"export fn x() {}\\n\"),\n    ]);\n    let sem = block_on(async {\n        let loaded = load(parse(entry), Some(\"entry.wado\"), &host, InvocationIndex::new(), LogLevel::default())\n            .await\n            .expect(\"loads\");\n        semantics_of(loaded, &host, LogLevel::default())\n    });\n    let mut out: Vec<String> = host\n        .diagnostics()\n        .into_iter()\n        .map(|d| format!(\"{:?} {:?}: {}\", d.severity, d.code, d.message))\n        .collect();\n    out.push(format!(\"complete={}\", sem.is_complete()));\n    out\n}\n\n#[test]\nfn probe() {\n    let body = \"\\nexport fn g() -> i32 {\\n    let x: Nope = 1;\\n    f()\\n}\\n\";\n    let with = format!(\"use {{ f }} from \\\"./dep.wado\\\" with {{ provider: \\\"./p.wado\\\" }};{body}\");\n    let without = format!(\"use {{ f }} from \\\"./dep.wado\\\";{body}\");\n    eprintln!(\"WITH: {:#?}\", run(&with));\n    eprintln!(\"WITHOUT: {:#?}\", run(&without));\n    panic!(\"show\");\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 46
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler",
+                "--test",
+                "zz_provider_probe"
+              ],
+              "timeout": 1500
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\nerror: no test target named `zz_provider_probe` in `wado-compiler` package\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 22,
+            "bytes": 126
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/main.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 1966
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/zz_provider_probe.rs",
+              "content": "use crate::common::{block_on, in_memory_host};\nuse wado_compiler::{LogLevel, kiln::InvocationIndex, load, parse, semantics_of};\n\nfn run(entry: &str) -> Vec<String> {\n    let host = in_memory_host(&[\n        (\"dep.wado\", \"pub fn f() -> i32 { 1 }\\n\"),\n        (\"p.wado\", \"export fn x() {}\\n\"),\n    ]);\n    let sem = block_on(async {\n        let loaded = load(parse(entry), Some(\"entry.wado\"), &host, InvocationIndex::new(), LogLevel::default())\n            .await\n            .expect(\"loads\");\n        semantics_of(loaded, &host, LogLevel::default())\n    });\n    let mut out: Vec<String> = host\n        .diagnostics()\n        .into_iter()\n        .map(|d| format!(\"{:?} {:?}: {}\", d.severity, d.code, d.message))\n        .collect();\n    out.push(format!(\"complete={}\", sem.is_complete()));\n    out\n}\n\n#[test]\nfn zz_probe() {\n    let body = \"\\nexport fn g() -> i32 {\\n    let x: Nope = 1;\\n    let y: i32 = \\\"s\\\";\\n    f()\\n}\\n\";\n    let with = format!(\"use {{ f }} from \\\"./dep.wado\\\" with {{ provider: \\\"./p.wado\\\" }};{body}\");\n    let without = format!(\"use {{ f }} from \\\"./dep.wado\\\";{body}\");\n    eprintln!(\"WITH: {:#?}\", run(&with));\n    eprintln!(\"WITHOUT: {:#?}\", run(&without));\n    panic!(\"show\");\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 58
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/main.rs",
+              "content": "//! Every wado-compiler integration test except `e2e` and `format`, in one\n//! binary. Those two stay separate because ci.yml and `mise run test-format`\n//! select them by target name.\n\n#![allow(unused_crate_dependencies)]\n\nuse wado_compiler_tests as common;\n\nmod assert_capture_plan;\nmod cm_async_value_import;\nmod cm_catalog;\nmod cm_decls_across_modules;\nmod cm_donut_canary;\nmod cm_dump_user_decls;\nmod cm_interface_export_decodes;\nmod cm_newtype_boundary;\nmod cm_provider_compose;\nmod cm_reexport_type;\nmod cm_world_func_import;\nmod codegen_flags;\nmod compile_errors;\nmod digest_interop;\nmod dump_moved_spans;\nmod dump_tir_resolved;\nmod effect_check_sem;\nmod fn_dispatch_stubs;\nmod guest_effect_import;\nmod inline_decisions;\nmod int128_literal_coercion;\nmod kiln_generator_world;\nmod kiln_loader_redirect;\nmod kiln_options;\nmod lean_translate;\nmod lexer_recovery;\nmod lib_aliased_import_export;\nmod lib_ambient_stderr;\nmod lib_async_task_return_free;\nmod lib_async_void_export;\nmod lib_export_alias_user_struct_as_primitive;\nmod lib_future_payload_name_collides_with_cli;\nmod lib_snake_case_param;\nmod lib_sync_lift_post_return;\nmod loader_canonical_identity;\nmod niri;\nmod opt_loop_convergence;\nmod package_unused;\nmod purity_sem;\nmod receiver_resolution_scales;\nmod semantics;\nmod serde_positional;\nmod stdlib_module_as_entry;\nmod test_name_filter;\nmod trait_query;\nmod unrestricted_resource;\nmod wasm_import_dce;\nmod wasm_module_optimize;\nmod wat;\nmod web_dom;\nmod wit;\nmod wit_bundle;\nmod wit_import_plan;\nmod zlib_interop;\nmod zz_provider_probe;\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 45
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler",
+                "--test",
+                "integration",
+                "zz_probe"
+              ],
+              "timeout": 1500
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\nerror: no test target named `integration` in `wado-compiler` package\nhelp: available test in `wado-compiler-tests` package:\n    integration\nhelp: available test in `wado-cli` package:\n    integration\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 24,
+            "bytes": 251
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler-tests",
+                "--test",
+                "integration",
+                "zz_probe"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\n   Compiling futures-util v0.3.34\n   Compiling tokio v1.54.1\n   Compiling tracing v0.1.44\n   Compiling form_urlencoded v1.2.2\n   Compiling url v2.5.8\n   Compiling wado-compiler v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler)\n   Compiling futures-executor v0.3.34\n   Compiling aho-corasick v1.1.5\n   Compiling futures v0.3.34\n   Compiling wasmtime v51.0.0\n   Compiling tokio-util v0.7.20\n   Compiling h2 v0.4.20\n   Compiling hyper v1.13.0\n   Compiling tokio-rustls v0.26.6\n   Compiling hyper-util v0.1.21\n   Compiling tower v0.5.3\n   Compiling tower-http v0.6.11\n   Compiling wasmtime-wasi-io v51.0.0\n   Compiling wiggle v51.0.0\n   Compiling wasmtime-wasi v51.0.0\n   Compiling hyper-rustls v0.27.10\n   Compiling reqwest v0.13.5\n   Compiling regex-automata v0.4.19\n   Compiling wasmtime-wasi-tls v51.0.0\n   Compiling wasmtime-wasi-http v51.0.0\n   Compiling iana-time-zone v0.1.65\n   Compiling wado-lsp v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-lsp)\n   Compiling wado-host v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-host)\n   Compiling regex v1.13.2\n   Compiling datatest-mini v0.4.0\n   Compiling wado-compiler-tests v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler/tests)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 05s\n     Running integration/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/b8b9bea6954a0af0/out/integration-b8b9bea6954a0af0)\nerror: test failed, to rerun pass `-p wado-compiler-tests --test integration`\n</stderr>\n<stdout>\n\nrunning 1 test\ntest zz_provider_probe::zz_probe ... FAILED\n\nfailures:\n\n---- zz_provider_probe::zz_probe stdout ----\nWITH: [\n    \"Error ImportAttrInvalid: `provider` on `./dep.wado`, which imports no guest effect to satisfy\",\n    \"complete=false\",\n]\nWITHOUT: [\n    \"Error UnknownType: unknown type 'Nope'\",\n    \"Error MissingReturn: function with return type 'i32' must use explicit `return`\",\n    \"Error TypeMismatch: type mismatch: expected 'i32', found 'String'\",\n    \"Error MissingReturn: function with return type 'i32' must use explicit `return`\",\n    \"complete=false\",\n]\n\nthread 'zz_provider_probe::zz_probe' (13062) panicked at wado-compiler/tests/integration/zz_provider_probe.rs:31:5:\nshow\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    zz_provider_probe::zz_probe\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 788 filtered out; finished in 0.65s\n\n</stdout>",
+            "turn": 25,
+            "bytes": 2553
+          }
+        ],
+        "usage": {
+          "input_tokens": 54,
+          "output_tokens": 11264,
+          "cache_creation_input_tokens": 55009,
+          "cache_read_input_tokens": 1011846,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000109,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 168,
+              "cache_creation_input_tokens": 10592,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.331562569,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 318,
+              "cache_read_input_tokens": 14859,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.491429972,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 136,
+              "cache_creation_input_tokens": 2812,
+              "cache_read_input_tokens": 15177,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.000162053,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 471,
+              "cache_creation_input_tokens": 2006,
+              "cache_read_input_tokens": 17989,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.430574303,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 295,
+              "cache_creation_input_tokens": 8839,
+              "cache_read_input_tokens": 19995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.337819562,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 263,
+              "cache_creation_input_tokens": 2752,
+              "cache_read_input_tokens": 28834,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.140452225,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 471,
+              "cache_read_input_tokens": 31586,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.640641248,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 527,
+              "cache_creation_input_tokens": 3246,
+              "cache_read_input_tokens": 32057,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.133086465,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 382,
+              "cache_creation_input_tokens": 1079,
+              "cache_read_input_tokens": 35303,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.570816933,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 247,
+              "cache_creation_input_tokens": 1190,
+              "cache_read_input_tokens": 36382,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.720157087,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 592,
+              "cache_read_input_tokens": 37572,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.052764814,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 272,
+              "cache_creation_input_tokens": 2398,
+              "cache_read_input_tokens": 38164,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.938698998,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 207,
+              "cache_creation_input_tokens": 884,
+              "cache_read_input_tokens": 40562,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.447434318,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1287,
+              "cache_creation_input_tokens": 2987,
+              "cache_read_input_tokens": 41446,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.772042715,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 1441,
+              "cache_read_input_tokens": 44433,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.201269788,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 905,
+              "cache_creation_input_tokens": 1408,
+              "cache_read_input_tokens": 45874,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.29384952,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 364,
+              "cache_creation_input_tokens": 1837,
+              "cache_read_input_tokens": 47282,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.516367422,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 314,
+              "cache_creation_input_tokens": 1575,
+              "cache_read_input_tokens": 49119,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.657760052,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 153,
+              "cache_creation_input_tokens": 1337,
+              "cache_read_input_tokens": 50694,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.449858437,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 156,
+              "cache_creation_input_tokens": 162,
+              "cache_read_input_tokens": 52031,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.654220542,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 216,
+              "cache_creation_input_tokens": 912,
+              "cache_read_input_tokens": 52193,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.169747894,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 980,
+              "cache_creation_input_tokens": 816,
+              "cache_read_input_tokens": 53105,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.901280932,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 1114,
+              "cache_read_input_tokens": 53921,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 82.655689885,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1614,
+              "cache_creation_input_tokens": 1032,
+              "cache_read_input_tokens": 55035,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 93.774159516,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 1832,
+              "cache_read_input_tokens": 56067,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 401.29376111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1568,
+              "cache_creation_input_tokens": 1377,
+              "cache_read_input_tokens": 57899,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-compiler/src/effect_check.rs:1114 fn of_semantics, wado-compiler/src/semantics.rs:1678 fn semantics_of_erased, wado-lsp/src/lib.rs:142 fn semantic_diagnostics",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "In the analysis path, one refused `provider` directive throws away every provided interface, including the ones from valid directives, so the LSP and `wado doc` add bogus missing-effect errors on top of the real one.",
+            "detail": "`semantics_of_erased` computes `provided_imports(&mut loaded, &logger).unwrap_or_default()`. `provider_directives` returns `Err(Bail)` at the first directive it refuses (the import is not a component, it imports no guest effect, or it imports several), so `unwrap_or_default()` leaves the set empty. `Semantics::provided_import_fqs` is now the only source `check_semantics`, `check_purity_semantic` and `EffectQuery::new` read. So once one directive in the loaded set is bad, the other `with { provider: ... }` directives stop discharging their guest effects too. The LSP (which calls `check_semantics` on this `Semantics`) then also reports `missing effect …` at every call into those well-formed providers' dependencies. These errors are false: they disappear once the one bad directive is fixed. The `// A refused directive … supplies nothing` comment says only the refused directive should supply nothing. To see it, open a module with two provider `use`s in the LSP, one valid and one naming a component with two guest imports. Besides the ImportAttrInvalid error, calls through the valid provider's dependency are flagged as missing effects. Collecting the directives one by one, and skipping only the refused ones, would keep the valid interfaces.",
+            "line": 0
+          }
+        ],
+        "turns": 16,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3647
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 370,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2346
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1660,
+              "limit": 340
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 14961
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_with_logger\\(|semantics_of_erased\\(|fn provided_imports",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2278
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1760,
+              "limit": 320
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 13919
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 2940,
+              "limit": 230
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9848
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1680,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3890
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_analyzed|semantics_of\\(|semantics::semantics\\(|fn semantics\\b",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 770
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 270,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 3833
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn semantics_for_world",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 5715
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/dependency_snapshot.rs",
+              "offset": 140,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2652
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 2290,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2035
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "import_fq[:,]|provider_directives\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 638
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1590,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4060
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_semantics|check_purity_semantic|EffectQuery|::new\\(&?sem",
+              "output_mode": "content",
+              "glob": "!**/*.json"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2123
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "OwnedEffectData::(build|of_semantics)",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1726
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolve_inline_providers\\(|compile_after_load\\(",
+              "output_mode": "content",
+              "-B": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1237
+          }
+        ],
+        "usage": {
+          "input_tokens": 34,
+          "output_tokens": 4946,
+          "cache_creation_input_tokens": 46899,
+          "cache_read_input_tokens": 544368,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000141,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 10665,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.687682768,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 1709,
+              "cache_read_input_tokens": 14932,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.709958373,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 204,
+              "cache_creation_input_tokens": 7278,
+              "cache_read_input_tokens": 16641,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.097075063,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 1316,
+              "cache_read_input_tokens": 23919,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.510912157,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 233,
+              "cache_creation_input_tokens": 5967,
+              "cache_read_input_tokens": 25235,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.02633902,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 234,
+              "cache_creation_input_tokens": 4296,
+              "cache_read_input_tokens": 31202,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.603790552,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 379,
+              "cache_creation_input_tokens": 1717,
+              "cache_read_input_tokens": 35498,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.689401995,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 762,
+              "cache_read_input_tokens": 37215,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.112910176,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 130,
+              "cache_creation_input_tokens": 1674,
+              "cache_read_input_tokens": 37977,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.970817283,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 374,
+              "cache_creation_input_tokens": 2731,
+              "cache_read_input_tokens": 39651,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.499434378,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 223,
+              "cache_creation_input_tokens": 2352,
+              "cache_read_input_tokens": 42382,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.177407818,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 522,
+              "cache_read_input_tokens": 44734,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.693324157,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 255,
+              "cache_creation_input_tokens": 1747,
+              "cache_read_input_tokens": 45256,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.07158708,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1156,
+              "cache_creation_input_tokens": 1254,
+              "cache_read_input_tokens": 47003,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.976671743,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 418,
+              "cache_creation_input_tokens": 1942,
+              "cache_read_input_tokens": 48257,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.740512882,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 703,
+              "cache_creation_input_tokens": 967,
+              "cache_read_input_tokens": 50199,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-compiler/src/semantics.rs:61 struct Semantics, wado-compiler/src/effect_check.rs:543 fn check_semantics, wado-compiler/src/effect_check.rs:3900 fn check_purity_semantic, wado-compiler/src/effect_check.rs:3922 fn new",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "An analysis treats an effect as supplied by a provider without checking that the provider exists or compiles, so `wado doc` writes a page and the LSP shows no error for a program that `wado compile` rejects.",
+            "detail": "`semantics_of_erased` gets `provided_import_fqs` from `provided_imports`, which only checks the `use` directive: the dependency is a component that imports exactly one guest effect. It never opens or compiles the provider file. The batch compiler reaches `provided_import_fqs` only through `resolve_inline_providers`, which loads and compiles the provider and fails if it cannot. Since this change, `check_semantics` and `check_effects_semantic` discharge the effect anyway, and so do `check_analyzed`, which `wado doc` uses, and the LSP. I tested this. `use { Hlc } from \"./hlc.wasm\" with { type: \"wasm\", provider: \"./does_not_exist.wado\" }; pub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }` makes `wado doc` exit 0 and print the page. `wado compile` fails on the same file because it cannot read the provider. A provider that fails to compile, or does not implement the interface, gets the same false pass. This goes against the first commit's promise that `wado doc` only writes a page for a program that passes the body checks.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "One bad `provider` directive makes `unwrap_or_default` drop every provided import, so the LSP and `wado doc` also report a 'missing effect' error for every valid directive.",
+            "detail": "`provided_imports(&mut loaded, &logger).unwrap_or_default()` returns an empty set as soon as `provider_directives` bails on any one directive, for example one that names a non-component or a dependency that imports several guest effects. The comment says \"A refused directive is reported, and supplies nothing\", but in fact the directives that were fine also supply nothing. So the effect check reports a 'missing effect … required by …' error at each call into the dependencies whose providers are valid. These errors appear next to the real directive error and point the user to code that is correct. You can see it with two imports carrying `provider:`, one valid and one pointing at a `.wado` module: the editor shows a missing-effect error at the call through the valid import.",
+            "line": 0
+          }
+        ],
+        "turns": 19,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3647
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1660,
+              "limit": 330
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 14551
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1850,
+              "limit": 220
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 9830
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn provided_imports",
+              "output_mode": "content",
+              "-A": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4192
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_analyzed|check_effects_semantic|semantics_of\\(|fn semantics\\b|fn semantics<",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2361
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 280,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3763
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn semantics_for_world",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 5715
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "of_semantics|OwnedEffectData::build|fn check_semantics|fn check_purity_semantic|fn check_default_purity",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 770
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_semantics|check_purity|EffectChecker|effect_check::",
+              "path": "wado-lsp/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 118
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/lib.rs",
+              "offset": 1000,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2509
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn provider_directives",
+              "output_mode": "content",
+              "-A": 80,
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 5426
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provider_directives\\(|provided_imports\\(|resolve_inline_providers|semantics_of_erased\\(|semantics_for_world\\(",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1047
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1550,
+              "limit": 135
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 6060
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 3110,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2535
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Semantics \\{$|provided_import_fqs:",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2931
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn is_effect_checked",
+              "output_mode": "content",
+              "-A": 12,
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 903
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "load_stdlib_docs|fn stdlib_doc_entry",
+              "output_mode": "content",
+              "-A": 6,
+              "path": "wado-cli/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1542
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"run\"|DEFAULT_WORLD|target_world|world",
+              "path": "wado-compiler/src/effect_check.rs",
+              "output_mode": "content",
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "autotests|\\[\\[test\\]\\]|path =",
+              "path": "wado-cli/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 282
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/sub/review_lib.wado",
+              "content": "use { Hlc } from \"./hlc.wasm\" with { type: \"wasm\", provider: \"./does_not_exist.wado\" };\npub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 54
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "doc",
+                "wado-compiler/tests/fixtures/sub/review_lib.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado doc wado-compiler/tests/fixtures/sub/review_lib.wado`\n</stderr>\n<stdout>\n<!-- Auto-generated by: wado doc --format markdown wado-compiler/tests/fixtures/sub/review_lib.wado -->\n\n<!-- Do not edit this file directly. -->\n\n# review_lib\n\n## Functions\n\n### `pub fn wrap(s: String) -> String`\n</stdout>",
+            "turn": 18,
+            "bytes": 465
+          }
+        ],
+        "usage": {
+          "input_tokens": 40,
+          "output_tokens": 7387,
+          "cache_creation_input_tokens": 45414,
+          "cache_read_input_tokens": 641332,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001064,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 119,
+              "cache_creation_input_tokens": 9373,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.981691359,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 1717,
+              "cache_read_input_tokens": 13640,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.039642614,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 257,
+              "cache_creation_input_tokens": 10345,
+              "cache_read_input_tokens": 15357,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.909841506,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 194,
+              "cache_creation_input_tokens": 2298,
+              "cache_read_input_tokens": 25702,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.421775417,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1261,
+              "cache_read_input_tokens": 28000,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.849037076,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 138,
+              "cache_creation_input_tokens": 1654,
+              "cache_read_input_tokens": 29261,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.77341333,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 2739,
+              "cache_read_input_tokens": 30915,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.833258203,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 187,
+              "cache_creation_input_tokens": 577,
+              "cache_read_input_tokens": 33654,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.840369422,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 245,
+              "cache_read_input_tokens": 34231,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.053537426,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 193,
+              "cache_creation_input_tokens": 1148,
+              "cache_read_input_tokens": 34476,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.97028281,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 418,
+              "cache_creation_input_tokens": 2680,
+              "cache_read_input_tokens": 35624,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.245585506,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 312,
+              "cache_creation_input_tokens": 896,
+              "cache_read_input_tokens": 38304,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.584678036,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 301,
+              "cache_creation_input_tokens": 3801,
+              "cache_read_input_tokens": 39200,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.506288654,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 351,
+              "cache_creation_input_tokens": 1760,
+              "cache_read_input_tokens": 43001,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.088445205,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1630,
+              "cache_creation_input_tokens": 783,
+              "cache_read_input_tokens": 44761,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.012306756,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 526,
+              "cache_creation_input_tokens": 2405,
+              "cache_read_input_tokens": 45544,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.381371238,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 331,
+              "cache_creation_input_tokens": 535,
+              "cache_read_input_tokens": 47949,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.329188889,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 414,
+              "cache_creation_input_tokens": 478,
+              "cache_read_input_tokens": 48484,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.958400402,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1386,
+              "cache_creation_input_tokens": 719,
+              "cache_read_input_tokens": 48962,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-compiler/src/effect_check.rs:520 fn check_effects_semantic, wado-compiler/src/lib.rs:2118 fn build_after_load, wado-compiler/src/semantics.rs:360 fn partial, wado-cli/tests/integration/cli.rs:283 fn test_doc_reports_what_the_body_checks_refuse, wado-cli/tests/integration/cli.rs:322 fn test_doc_discharges_a_provided_effect, wado-lsp/tests/diagnostics.rs:50 fn a_provided_effect_is_no_error",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_imports\\(|provider_directives\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 392
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1665,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1610
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1600,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7542
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 484,
+          "cache_creation_input_tokens": 15411,
+          "cache_read_input_tokens": 35290,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001112,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 190,
+              "cache_creation_input_tokens": 11056,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.372500533,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 257,
+              "cache_creation_input_tokens": 377,
+              "cache_read_input_tokens": 15323,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.719170944,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 37,
+              "cache_creation_input_tokens": 3978,
+              "cache_read_input_tokens": 15700,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-compiler/src/lib.rs:3074 fn dump_body",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/lib.rs",
+            "summary": "`check_analyzed`, which `wado doc` now runs, reports through a new `Logger` that never got the analysis' parses or asset origins, so an effect, move or write error can name the wrong file and skip the asset-binding remap.",
+            "detail": "`semantics_with_logger` calls `logger.register_parses(&space_modules)` and `register_asset_origins` before any phase reports, because `Logger::attributed` finds the file a span indexes by looking up the span's own parse, and `at_asset_origin` moves a diagnostic in an asset's bindings onto the importing `use`. `check_analyzed` builds `Logger::new(host, LogLevel::default())` with neither registered. The errors from `check_effects_and_moves` therefore keep whatever file their producer put on them. Two cases go wrong. A body walked away from home, such as a trait's default method synthesized into an impl in another module, is reported against the walking module's file. An error in a wasm asset's bindings is not rewritten to `in the bindings of ...` at the `use` that imported it. The batch compile reports the same errors through the logger that holds the parses, so `wado doc` and `wado compile` point at different places for the same fault. To show it, put an effect violation in a trait default method declared in module A and implemented in module B, then compare the file named by `wado doc` with the one named by `wado compile`. Registering `sem.space_modules` on the new logger fixes the parse lookup. The asset origins are already taken out of the `LoadResult` by then, so they would have to be kept on `Semantics` to be registered again.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/semantics.rs",
+            "summary": "When one provider directive is refused, `semantics_of_erased` drops every provided interface (`unwrap_or_default`), so the valid providers' effects are reported as missing as well.",
+            "detail": "`provided_import_fqs = provided_imports(&mut loaded, &logger).unwrap_or_default()`. `provider_directives` stops at the first bad directive and returns `Err`, so the interfaces of the directives that were valid are also thrown away. The analysis then continues with an empty set. Every call into a dependency whose provider was fine now gets an extra `missing effect ...` error, both in the LSP and in `wado doc` through `check_analyzed`, on top of the one real `ImportAttrInvalid` diagnostic. To show it, write two `use ... with { provider: ... }` clauses, one valid and one on a component that imports no guest effect. The editor flags calls through the valid one as missing their effect, which batch compilation, given a fixed second directive, would not do.",
+            "line": 0
+          }
+        ],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "provided_import_fqs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3647
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 1095,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2578
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 1640,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5493
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "semantics_with_logger\\(|fn provided_imports|fn check_semantics|wit_contract = |provided_import_fqs = ",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1014
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1760,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 12890
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 530,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3178
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 2930,
+              "limit": 240
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 10141
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/lib.rs",
+              "offset": 1660,
+              "limit": 108
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 4499
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/orchestration.rs",
+              "offset": 1950,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2510
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/semantics.rs",
+              "offset": 2290,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2035
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/dependency_snapshot.rs",
+              "offset": 140,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3048
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/effect_check.rs",
+              "offset": 1390,
+              "limit": 290
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 13619
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "check_analyzed|semantics_of\\(",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 589
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/doc.rs",
+              "offset": 270,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3833
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn semantics_for_world|fn semantics\\b|fn semantics<|semantics_of_erased\\(",
+              "output_mode": "content",
+              "-A": 30,
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 9704
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "effect_decls",
+              "output_mode": "content",
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 758
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/closure.rs",
+              "offset": 425,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1239
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn dependency_seed",
+              "output_mode": "content",
+              "-A": 30,
+              "path": "wado-compiler/src"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 2086
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn register_parses|fn error\\b|fn error<|parses",
+              "output_mode": "content",
+              "path": "wado-compiler/src/logger.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 458
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/logger.rs",
+              "offset": 110,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 9391
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 7218,
+          "cache_creation_input_tokens": 51314,
+          "cache_read_input_tokens": 553026,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000989,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 133,
+              "cache_creation_input_tokens": 6824,
+              "cache_read_input_tokens": 4267,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.067140475,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 212,
+              "cache_creation_input_tokens": 1731,
+              "cache_read_input_tokens": 11091,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.087075059,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 205,
+              "cache_creation_input_tokens": 3697,
+              "cache_read_input_tokens": 12822,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.227310454,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 688,
+              "cache_read_input_tokens": 16519,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.233777646,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 184,
+              "cache_creation_input_tokens": 7034,
+              "cache_read_input_tokens": 17207,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.252021687,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 349,
+              "cache_creation_input_tokens": 4390,
+              "cache_read_input_tokens": 24241,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.630160907,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 736,
+              "cache_creation_input_tokens": 2080,
+              "cache_read_input_tokens": 28631,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.053900738,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 448,
+              "cache_creation_input_tokens": 3796,
+              "cache_read_input_tokens": 30711,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.332719888,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 485,
+              "cache_creation_input_tokens": 6171,
+              "cache_read_input_tokens": 34507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.618946323,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 783,
+              "cache_read_input_tokens": 40678,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.099224986,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 186,
+              "cache_creation_input_tokens": 1674,
+              "cache_read_input_tokens": 41461,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.104050519,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 384,
+              "cache_creation_input_tokens": 4653,
+              "cache_read_input_tokens": 43135,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.898948917,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 110,
+              "cache_creation_input_tokens": 745,
+              "cache_read_input_tokens": 47788,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.368923104,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 357,
+              "cache_creation_input_tokens": 592,
+              "cache_read_input_tokens": 48533,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.853676935,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1066,
+              "cache_creation_input_tokens": 1393,
+              "cache_read_input_tokens": 49125,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.630717427,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 1274,
+              "cache_read_input_tokens": 50518,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.958389542,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1944,
+              "cache_creation_input_tokens": 3789,
+              "cache_read_input_tokens": 51792,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: wado-compiler/src/semantics.rs:1769 fn semantics_with_logger",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "In `semantics_of_erased`, `provided_imports` logs a refused provider directive into the same `Logger` that the analysis then uses, so the analysis sees errors already counted, bails, and returns a partial `Semantics`; in the LSP every other diagnostic and all type and cursor facts for the file disappear.",
+        "detail": "`semantics_of_erased` now calls `provided_imports(&mut loaded, &logger)` and passes the same `logger` to `semantics_with_logger`. A refused directive calls `logger.error(...)`, which raises the error count. Phases that check `logger.has_errors()` (`bind.rs:564`, `stmt.rs:475` `reject_unresolved_annotation`, `infer_hole.rs:1950`) then treat the program as already failed, and the analysis returns `Semantics::partial` with `state` set to `None`. A probe calling `semantics_of` on `use { f } from \"./dep.wado\" with { provider: \"./p.wado\" };` plus a function with `let x: Nope = 1; let y: i32 = \"s\";` reported only `ImportAttrInvalid` (is_complete=false). Without the `with` clause it reports UnknownType 'Nope', a TypeMismatch and MissingReturn. So one bad `provider` attribute hides every other diagnostic in the editor; `check_semantics` returns empty because `state` is `None`, and hover and go-to-definition lose their facts. The LSP path never ran this check before, so this is a regression from this PR. The batch compiler bails here anyway, but this path is meant to keep analyzing. Collecting the directive diagnostics on a separate logger, or reporting them after the analysis, keeps the shared error count from changing what the analysis does.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "`provided_imports(...).unwrap_or_default()` in `semantics_of_erased` drops every provided interface when any one provider directive is refused, so the LSP and `wado doc` report false 'missing effect' errors at calls through the valid providers, and only the first bad directive is reported.",
+        "detail": "`provider_directives` returns `Err(Bail)` at the first directive it refuses: the import is not a component, imports no guest effect, or imports several. `unwrap_or_default()` then replaces the whole result with an empty set. That set is stored in `Semantics::provided_import_fqs`, which `check_semantics`, `check_purity_semantic`, `EffectQuery::new`, `OwnedEffectData::of_semantics` and `build_tir` now read. In a file with two `use … with { provider: … }` directives where only one is malformed, the well-formed one stops discharging its guest effect too. Every call through it, such as `Hlc::wrap(...)` with no handler, is flagged `missing effect '<Iface>' required by …` in the editor and in `wado doc` via `check_analyzed`, next to the one real `ImportAttrInvalid` error. These errors point at correct code and disappear once the bad directive is fixed. Later bad directives get no diagnostic because the loop stops at the first. The comment says only a refused directive \"supplies nothing\", but the accepted directives are thrown away as well. The partial-analysis bail on a shared logger currently hides this, but it shows once that is fixed. Collecting the directives one by one and skipping only the refused ones keeps the valid interfaces.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "The analysis treats an effect as supplied by a provider without checking that the provider file exists or compiles, so `wado doc` writes a page and the LSP shows no error for a program that `wado compile` rejects.",
+        "detail": "`semantics_of_erased` gets `provided_import_fqs` from `provided_imports`, which only checks the `use` directive: the dependency is a component that imports exactly one guest effect. It never opens or compiles the provider file. The batch compiler reaches its provided set only through `resolve_inline_providers`, which loads and compiles the provider and fails if it cannot. After this change, `check_semantics`, `check_effects_semantic` and `check_analyzed` (used by `wado doc`) discharge the effect anyway. Tested: `use { Hlc } from \"./hlc.wasm\" with { type: \"wasm\", provider: \"./does_not_exist.wado\" }; pub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }` makes `wado doc` exit 0 and print the page, while `wado compile` fails because it cannot read the provider. The fixture `provider_not_found.wado` behaves the same in the LSP, with no diagnostic. A provider that fails to compile, or does not implement the interface, passes the same way. This breaks the first commit's promise that `wado doc` writes a page only for a program that passes the body checks.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/semantics.rs",
+        "summary": "`semantics_of_erased` treats every `provider` directive as supplying its interface, but the compile pipeline ignores provider directives inside a provider build (`options.is_provider`), so for a provider file the LSP and `wado doc` accept a program that `wado compile` rejects.",
+        "detail": "`semantics_of_erased` always calls `provided_imports` and stores the interfaces in `Semantics.provided_import_fqs`, which the effect check (`check_semantics` in the LSP, `check_analyzed` in doc) treats as handled. The batch path works differently. `compile_erased`/`compile` calls `resolve_inline_providers` only when `!options.is_provider` (lib.rs:1570), and `compile_after_load` builds its provided set from `options.providers`. Each inline provider is compiled with `is_provider: true`, so a provider file's own `provider` directives are never resolved and supply nothing. To show it: write a provider `p.wado` containing `use \"dep\" with { provider: \"./q.wado\" }` that calls an operation of dep's guest effect without a handler, and reference `p.wado` as a provider from `main.wado`. `wado compile main.wado` reports the missing effect in `p.wado`, while `wado doc p.wado` and the LSP accept it. This applies only to provider files that write their own provider directives, and depends on how nested providers are meant to behave.",
+        "line": 0
+      },
+      {
+        "file": "wado-compiler/src/lib.rs",
+        "summary": "`check_analyzed`, which `wado doc` now runs, reports through a new `Logger` that never got the analysis' parses or asset origins, so an effect, move or write error can name the wrong file and skip the asset-binding remap.",
+        "detail": "`semantics_with_logger` calls `logger.register_parses(&space_modules)` and `register_asset_origins` before any phase reports. `Logger::attributed` finds a span's file by looking up the span's own parse, and `at_asset_origin` moves a diagnostic in an asset's bindings onto the importing `use`. `check_analyzed` builds `Logger::new(host, LogLevel::default())` with neither registered, so errors from `check_effects_and_moves` keep whatever file their producer gave them. Two cases go wrong. A body walked away from home, such as a trait's default method synthesized into an impl in another module, is reported against the walking module's file. An error in a wasm asset's bindings is not rewritten to `in the bindings of ...` at the importing `use`. The batch compile reports through the logger that holds the parses, so `wado doc` and `wado compile` point at different places for the same fault. To show it, put an effect violation in a trait default method declared in module A and implemented in module B, then compare the file each tool names. Registering `sem.space_modules` on the new logger fixes the parse lookup. The asset origins are already taken out of the `LoadResult` by then, so they would have to be kept on `Semantics` to be registered again.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 5841,
+    "output_tokens": 923,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
