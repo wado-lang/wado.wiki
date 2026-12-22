@@ -1,0 +1,1175 @@
+{
+  "base": "7d85b09022891372b1908e888d9e513614f34536",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/optimize/heap_effect.rs",
+        "summary": "`outlives_sharing` counts parameter slots rather than parameters, so objects from two parameters at index 31 or above look as if they came from one parameter and their sharing is wrongly judged not to escape.",
+        "detail": "`PARAM_SLOTS` is 32, and `param_slot` folds every parameter index of 31 or more into slot 31. `outlives_sharing` returns true for objects of two different parameters only when `prov.slots().count_ones() > 1`. If `local` holds objects of parameter 31 and `other` holds objects of parameter 32, both fall in slot 31, so the count is 1. Unless one chain reaches the result or a global, the function returns false. `value_copy_demote` (around line 534) relies on this answer to replace a deep value copy with a shallow one. In a function with 33 or more parameters, two caller-visible parameters can then share objects after the call, and a later write through one changes the other. This defect predates the PR, which only renamed `params_at_any_depth` to `slots`. It comes from reading the code and was not run.",
+        "line": 2997
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 1809,
+      "output_tokens": 383,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 10,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn call_param_sources|enum CallParamSource",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4001
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "closures|indirect\\[|\\.operands|renumbered",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1715
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 380,
+              "limit": 460
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 20336
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn call_operands|NO_CLOSURE|PARAM_SLOTS: usize|const DEPTHS",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3989
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "call_param_sources\\(\\)",
+              "output_mode": "content",
+              "-B": 5,
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 6489
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "IndirectCall \\{",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 6,
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4701
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "params_of_bit|fn reached_params|fn params\\(|sources\\(\\)",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content",
+              "-B": 2,
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 11131
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 2360,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2944
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 60,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2874
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2924
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ExprKind::IndirectCall \\{",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 8,
+              "head_limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 9786
+          }
+        ],
+        "usage": {
+          "input_tokens": 22,
+          "output_tokens": 5344,
+          "cache_creation_input_tokens": 51021,
+          "cache_read_input_tokens": 292402,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001488,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 639,
+              "cache_creation_input_tokens": 16088,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.520497822,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 223,
+              "cache_creation_input_tokens": 3229,
+              "cache_read_input_tokens": 16088,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.765328956,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 477,
+              "cache_creation_input_tokens": 7678,
+              "cache_read_input_tokens": 19317,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.750046782,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1214,
+              "cache_creation_input_tokens": 2455,
+              "cache_read_input_tokens": 26995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.990427205,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 276,
+              "cache_creation_input_tokens": 4063,
+              "cache_read_input_tokens": 29450,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.540049947,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 317,
+              "cache_creation_input_tokens": 2310,
+              "cache_read_input_tokens": 33513,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.845431119,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 357,
+              "cache_creation_input_tokens": 5304,
+              "cache_read_input_tokens": 35823,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.275179619,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1263,
+              "cache_creation_input_tokens": 2625,
+              "cache_read_input_tokens": 41127,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 49.298070662,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 365,
+              "cache_creation_input_tokens": 2585,
+              "cache_read_input_tokens": 43752,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.110698211,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 213,
+              "cache_creation_input_tokens": 4684,
+              "cache_read_input_tokens": 46337,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-compiler/src/optimize/heap_effect.rs:411 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:209 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:522 impl ClosureBody, wado-compiler/src/optimize/heap_effect.rs:138 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:512 struct ClosureBody, wado-compiler/src/optimize/heap_effect.rs:643 fn file_closures, wado-compiler/src/optimize/heap_effect.rs:308 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:762 fn successors, wado-compiler/src/optimize/heap_effect.rs:551 struct HeapEffectsCache, wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:35 fn between_stores_to_both, wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:51 fn climb",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 13,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ClosureBody|call_param_sources|fn call_operands|closures\\b",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 14332
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/nir.rs",
+              "offset": 1490,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4627
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 20,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7894
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 440,
+              "limit": 370
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 16465
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 3370,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 664
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "indirect\\[|\\.indirect\\b|fn callee_summary|fn summary_of|IndirectCall",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 579
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 852,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1896
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 3300,
+              "limit": 75
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3674
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "params_of_bit|is_closure_call\\(\\)",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1144
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/multi_value_param.rs",
+              "offset": 150,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3056
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/dae.rs",
+              "offset": 110,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 4191
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "closure|canonical_user_params|call_param_sources",
+              "path": "wado-compiler/src/optimize/multi_value_param.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 188
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/wir_build/translate.rs",
+              "offset": 320,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 3665
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/copy_elision.rs",
+              "offset": 270,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2677
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2924
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.32s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado`\n</stderr>\n<stdout>\n[500ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 409ms]\nload:    1 ok, 0 failed  [cpu: 33ms]\ntest:    5 passed, 0 failed  [cpu: 15ms]\nwall:    949ms\n</stdout>",
+            "turn": 11,
+            "bytes": 457
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "into_params",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 732
+          }
+        ],
+        "usage": {
+          "input_tokens": 28,
+          "output_tokens": 4789,
+          "cache_creation_input_tokens": 43718,
+          "cache_read_input_tokens": 440553,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001484,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 500,
+              "cache_creation_input_tokens": 11347,
+              "cache_read_input_tokens": 4443,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.822906758,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 6577,
+              "cache_read_input_tokens": 15790,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.954344129,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 413,
+              "cache_creation_input_tokens": 5339,
+              "cache_read_input_tokens": 22367,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.162070578,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 330,
+              "cache_creation_input_tokens": 6443,
+              "cache_read_input_tokens": 27706,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.941667673,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 422,
+              "cache_creation_input_tokens": 940,
+              "cache_read_input_tokens": 34149,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.087827366,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 446,
+              "cache_creation_input_tokens": 2624,
+              "cache_read_input_tokens": 35089,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.51353347,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 304,
+              "cache_creation_input_tokens": 987,
+              "cache_read_input_tokens": 37713,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.491994678,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 359,
+              "cache_creation_input_tokens": 2979,
+              "cache_read_input_tokens": 38700,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.852708315,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 663,
+              "cache_creation_input_tokens": 1804,
+              "cache_read_input_tokens": 41679,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.452433275,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 288,
+              "cache_creation_input_tokens": 1726,
+              "cache_read_input_tokens": 43483,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.419494661,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 329,
+              "cache_creation_input_tokens": 1610,
+              "cache_read_input_tokens": 45209,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.901228509,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 485,
+              "cache_creation_input_tokens": 587,
+              "cache_read_input_tokens": 46819,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.232409835,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 35,
+              "cache_creation_input_tokens": 755,
+              "cache_read_input_tokens": 47406,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-compiler/src/optimize/heap_effect.rs:804 fn summarize, wado-compiler/src/optimize/heap_effect.rs:411 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:209 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:522 impl ClosureBody, wado-compiler/src/optimize/heap_effect.rs:512 struct ClosureBody, wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:60 test \"a loop reads the field a closure writes in it\", wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:68 fn write_through_result",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/optimize/heap_effect.rs",
+            "summary": "`outlives_sharing` counts parameter slots, not parameters, so objects from two parameters at index 31 or later look as if they came from one parameter, and the sharing is judged not to escape.",
+            "detail": "I found no defect in this PR's operand renumbering (`ClosureBody::of`, `Summary::renumbered`, `file_closures`). This one is older: the PR only renamed `params_at_any_depth` to `slots`. `PARAM_SLOTS` is 32, and `param_slot` folds every parameter index of 31 or more into slot 31. `outlives_sharing` returns true for objects of two different parameters only when `prov.slots().count_ones() > 1`. If `local` holds objects of parameter 31 and `other` holds objects of parameter 32, both are in slot 31, so the count is 1. Unless one chain reaches the result or a global, the function returns false. `value_copy_demote` (line 534) relies on this answer to replace a deep value copy with a shallow one. In a function of 33 or more parameters, that lets two caller-visible parameters share objects after the call, and a later write through one changes the other. To show it, write a function with more than 32 parameters that copies a struct-holding parameter 31 into a binding mixed with parameter 32's objects, then check that a write through one is visible through the other. This rests on reading the code and was not run, so it is uncertain.",
+            "line": 0
+          }
+        ],
+        "turns": 6,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "operands|renumbered\\(|ClosureBody",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1255
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn call_param_sources",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2847
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 505,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1468
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 795,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2802
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "offset": 3335,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2381
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "call_param_sources\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2062
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/wir_build/translate.rs",
+              "offset": 320,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3983
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "outlives_sharing",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2493
+          }
+        ],
+        "usage": {
+          "input_tokens": 14,
+          "output_tokens": 5426,
+          "cache_creation_input_tokens": 22091,
+          "cache_read_input_tokens": 104963,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001123,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 321,
+              "cache_creation_input_tokens": 10970,
+              "cache_read_input_tokens": 4443,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.801306394,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 396,
+              "cache_creation_input_tokens": 2220,
+              "cache_read_input_tokens": 15413,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.399989884,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 982,
+              "cache_creation_input_tokens": 3018,
+              "cache_read_input_tokens": 17633,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.723800097,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 287,
+              "cache_creation_input_tokens": 1897,
+              "cache_read_input_tokens": 20651,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.79540461,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1116,
+              "cache_creation_input_tokens": 1727,
+              "cache_read_input_tokens": 22548,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.570521697,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2324,
+              "cache_creation_input_tokens": 2259,
+              "cache_read_input_tokens": 24275,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-compiler/src/optimize/heap_effect.rs:138 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:643 fn file_closures, wado-compiler/src/optimize/heap_effect.rs:308 fn renumbered, wado-compiler/src/optimize/heap_effect.rs:762 fn successors, wado-compiler/src/optimize/heap_effect.rs:551 struct HeapEffectsCache, wado-compiler/src/optimize/heap_effect.rs:1 , wado-compiler/src/optimize/heap_effect.rs:2982 fn outlives_sharing, wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:1 , wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:28 test \"a store a capturing closure reads is kept\", wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:44 test \"a store read through the parameter after an unread one is kept\", wado-compiler/tests/fixtures/closure_unread_param_keeps_argument_effects.wado:75 test \"a reference a closure returns names a part of its argument\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 13,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn params_of_bit|fn param_slot|const PARAM_SLOTS|const DEPTHS|struct ClosureBody|closures:|fn call_param_sources",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 20367
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn params_of_bit|fn param_slot|const PARAMS|const DEPTHS|closures|struct ClosureBody|ClosureCall|operands",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1521
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "limit": 240,
+              "offset": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 9431
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "limit": 400,
+              "offset": 330
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 17064
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "limit": 60,
+              "offset": 3330
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2646
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn call_param_sources|enum CallParamSource",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4001
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Target::Summary\\(",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 10956
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "limit": 75,
+              "offset": 730
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3304
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "call_param_sources\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 352
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.params\\.(push|insert|retain|remove|splice)|\\.params = ",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 246
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Function \\{|ClosureToCanonical|is_closure|closure",
+              "path": "wado-compiler/src/optimize/heap_effect.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2217
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "writes_through_param|indirect\\[|\\.indirect\\b",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3017
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/heap_effect.rs",
+              "limit": 30,
+              "offset": 2130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1577
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "renumbered|closure.*operand",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 83
+          }
+        ],
+        "usage": {
+          "input_tokens": 28,
+          "output_tokens": 5485,
+          "cache_creation_input_tokens": 42832,
+          "cache_read_input_tokens": 425412,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001092,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 251,
+              "cache_creation_input_tokens": 6256,
+              "cache_read_input_tokens": 4443,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.578587116,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 187,
+              "cache_creation_input_tokens": 9339,
+              "cache_read_input_tokens": 10699,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.625105784,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 221,
+              "cache_creation_input_tokens": 770,
+              "cache_read_input_tokens": 20038,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.830072021,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 344,
+              "cache_creation_input_tokens": 10428,
+              "cache_read_input_tokens": 20808,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.752923358,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1166,
+              "cache_creation_input_tokens": 3350,
+              "cache_read_input_tokens": 31236,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.649696361,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 646,
+              "cache_creation_input_tokens": 5348,
+              "cache_read_input_tokens": 34586,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.306461866,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 363,
+              "cache_creation_input_tokens": 1790,
+              "cache_read_input_tokens": 39934,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.351929098,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 236,
+              "cache_creation_input_tokens": 523,
+              "cache_read_input_tokens": 41724,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.152070031,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 773,
+              "cache_creation_input_tokens": 355,
+              "cache_read_input_tokens": 42247,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.657317458,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 452,
+              "cache_creation_input_tokens": 1547,
+              "cache_read_input_tokens": 42602,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.747502375,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 493,
+              "cache_creation_input_tokens": 1803,
+              "cache_read_input_tokens": 44149,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.797578541,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 233,
+              "cache_creation_input_tokens": 1042,
+              "cache_read_input_tokens": 45952,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.369408173,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 120,
+              "cache_creation_input_tokens": 281,
+              "cache_read_input_tokens": 46994,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-compiler/src/optimize/heap_effect.rs:804 fn summarize",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-compiler/src/optimize/heap_effect.rs",
+        "summary": "`outlives_sharing` counts parameter slots rather than parameters, so objects from two parameters at index 31 or above look as if they came from one parameter and their sharing is wrongly judged not to escape.",
+        "detail": "`PARAM_SLOTS` is 32, and `param_slot` folds every parameter index of 31 or more into slot 31. `outlives_sharing` returns true for objects of two different parameters only when `prov.slots().count_ones() > 1`. If `local` holds objects of parameter 31 and `other` holds objects of parameter 32, both fall in slot 31, so the count is 1. Unless one chain reaches the result or a global, the function returns false. `value_copy_demote` (around line 534) relies on this answer to replace a deep value copy with a shallow one. In a function with 33 or more parameters, two caller-visible parameters can then share objects after the call, and a later write through one changes the other. This defect predates the PR, which only renamed `params_at_any_depth` to `slots`. It comes from reading the code and was not run.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 4600,
+    "output_tokens": 378,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
