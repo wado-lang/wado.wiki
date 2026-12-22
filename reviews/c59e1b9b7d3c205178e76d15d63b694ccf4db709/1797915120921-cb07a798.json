@@ -1,0 +1,220 @@
+{
+  "base": "fc352c73b653b3d0d25b89a56291b2d17d048bb6",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 4,
+          "output_tokens": 689,
+          "cache_creation_input_tokens": 15795,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001012,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 689,
+              "cache_creation_input_tokens": 15795,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-compiler/src/nir_value_graph/builder.rs:169 impl HeapState, wado-compiler/src/nir_value_graph/builder.rs:2059 fn join_heap, wado-compiler/src/nir_value_graph/builder.rs:26 struct HeapState, wado-compiler/src/nir_value_graph/builder.rs:98 impl HeapVersions, wado-compiler/src/nir_value_graph/builder.rs:37 struct HeapVersions, wado-compiler/src/nir_value_graph/builder.rs:940 fn heap_version_of, wado-compiler/src/nir_value_graph/builder.rs:228 struct FlowSnapshot, wado-compiler/src/nir_value_graph/builder.rs:1841 fn flow_snapshot, wado-compiler/src/nir_value_graph/builder.rs:1852 fn flow_restore, wado-compiler/src/nir_value_graph/builder.rs:2850 fn a_field_bump_leaves_another_types_field_at_the_index",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 2,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "heap_state\\.|HeapSnapshot|\\.heap\\b",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6827
+          }
+        ],
+        "usage": {
+          "input_tokens": 6,
+          "output_tokens": 382,
+          "cache_creation_input_tokens": 14985,
+          "cache_read_input_tokens": 20209,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001162,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 285,
+              "cache_creation_input_tokens": 11637,
+              "cache_read_input_tokens": 4286,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.067922683,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 97,
+              "cache_creation_input_tokens": 3348,
+              "cache_read_input_tokens": 15923,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-compiler/src/nir_value_graph/builder.rs:1921 fn flow_join_n, wado-compiler/src/nir_value_graph/builder.rs:169 impl HeapState, wado-compiler/src/nir_value_graph/builder.rs:2059 fn join_heap, wado-compiler/src/nir_value_graph/builder.rs:26 struct HeapState, wado-compiler/src/nir_value_graph/builder.rs:98 impl HeapVersions, wado-compiler/src/nir_value_graph/builder.rs:37 struct HeapVersions, wado-compiler/src/nir_value_graph/builder.rs:940 fn heap_version_of, wado-compiler/src/nir_value_graph/builder.rs:228 struct FlowSnapshot, wado-compiler/src/nir_value_graph/builder.rs:1841 fn flow_snapshot",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/nir_value_graph/builder.rs",
+              "offset": 60,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6540
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn join_overlay",
+              "path": "wado-compiler/src/nir_value_graph/builder.rs",
+              "output_mode": "content",
+              "-A": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1995
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "heap_state\\.versions|heap: ",
+              "path": "wado-compiler/src/nir_value_graph/builder.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 476
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/nir_value_graph/builder.rs",
+              "offset": 1880,
+              "limit": 42
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1960
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 1616,
+          "cache_creation_input_tokens": 14534,
+          "cache_read_input_tokens": 51559,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001022,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 334,
+              "cache_creation_input_tokens": 8562,
+              "cache_read_input_tokens": 4286,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.863486925,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1055,
+              "cache_creation_input_tokens": 3737,
+              "cache_read_input_tokens": 12848,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.303704404,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 141,
+              "cache_creation_input_tokens": 1255,
+              "cache_read_input_tokens": 16585,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.545290771,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 86,
+              "cache_creation_input_tokens": 980,
+              "cache_read_input_tokens": 17840,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-compiler/src/nir_value_graph/builder.rs:1852 fn flow_restore, wado-compiler/src/nir_value_graph/builder.rs:1921 fn flow_join_n, wado-compiler/src/nir_value_graph/builder.rs:2820 fn unknown_root_read_sees_every_bump_of_its_field, wado-compiler/src/nir_value_graph/builder.rs:2868 fn a_reference_bump_reaches_only_reads_of_the_written_type",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
