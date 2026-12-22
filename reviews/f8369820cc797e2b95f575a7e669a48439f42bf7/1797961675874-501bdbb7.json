@@ -1,0 +1,3869 @@
+{
+  "base": "d02e8c3b696eab254a9a36010659ccc3929ba500",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "An evaluation whose test has already been reported still sends `EvalRan { by_test: true, .. }`, because the read guard is dropped while wado's answer is pending. wado then treats the late report as a protocol break, or stops the clock of a different test.",
+        "detail": "In `Programs::evaluate`, the read guard `starting` is dropped as soon as the `Eval` request is sent. The second guard `_running` is taken only after the answer arrives, so nothing holds `device` while wado compiles. Suppose the test's store drops in that window, for example after a trap in another task, or when the test's export returns while an `eval` subtask is still outstanding. `programs.ended()` then takes the write lock at once, `Ran` is sent, and wado clears `running`.\n\nwado's `Run` answer arrives later. The task sees `caller.is_closed()` and still sends `EvalRan { by_test: true, outcome: None }`. wado's `route` then calls `wire.running_clock(\"an evaluated program\")`, and three things can happen:\n- Between tests this fails as a protocol break. The runner is given up, and every later test fails.\n- If the next test is running but is not inside an eval, `TestClock::leave_eval` panics with \"a test leaves only the eval it entered\", and the panic in wado's reader ends the run.\n- If the next test is inside an eval, its clock restarts early.\n\nThis also breaks the promise that a test is reported only once no program it started can still run. The new unit test for the caller-gone path checks only the runner side and never runs it against wado's `route`.\n\nPossible fixes: hold `device` across the whole evaluation, send `by_test: false` when the caller is gone, or have wado leave the clock it captured at `Eval` time.",
+        "line": 216
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "When a test returns while a program one of its workers evaluated is still running, the runner holds back the test's `Ran` until that program ends. wado's deadline (test timeout + RUN_GRACE) keeps running meanwhile, so wado stops the runner and every remaining test fails.",
+        "detail": "In `serve`, `programs.ended().await` takes the device write lock before `Ran` is sent, so it waits for every evaluation holding `_running`, including a worker's. A worker's evaluation is `by_test: false` and has `clock: None`, so neither side pauses the test's clock while it runs. On wado's side, `RemoteModule::run` waits `timeout + RUN_GRACE` (10 s) on that clock.\n\nExample: a test with a short timeout starts a worker whose `eval` program runs longer than timeout + 10 s on the device, then returns. Fuel bounds only wasm instructions, not device time. Under a plain `wado test` the evaluation ends with the worker's store. Under `--on`, `ask` hits `passed(clock, within)` and calls `wire.missed(\"the test\", …)`, which gives up the runner. Every remaining test then fails with \"the runner was stopped\". The test itself is reported as timed out, although it had returned within its timeout.\n\nThis contradicts the `RemoteEval.clock` comment and the spec, which say the runner is stopped only for a test that overruns its timeout or a program that runs past EVAL_WITHIN.",
+        "line": 475
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner's EVAL_WITHIN (300 s) deadline also counts time wado spends waiting for a CPU permit and compiling, which nothing bounds. A busy but healthy wado can make the runner exit and fail every remaining test.",
+        "detail": "`Programs::evaluate` starts `time::timeout(EVAL_WITHIN, asked)` when it sends `Eval`. During that time wado's `Programs::answer` calls `prepare_for(..., Budget::Runner)`, which does three things before wado's own EVAL_WITHIN timer starts:\n- resolves the dependencies (`Dependencies::of`);\n- waits, with no limit, on `permit_on(Budget::Runner)` from the shared CPU semaphore;\n- compiles for up to COMPILE_TIME_LIMIT (120 s).\n\nThe permit wait is unbounded under `-j1`, while other modules compile, while permits are held by abandoned compile threads, or when many workers evaluate at once. An evaluation does not jump ahead of that other work. So the runner's deadline can pass while wado is making progress. The runner then calls `end(\"wado test did not answer core:eval within 300s\")` and exits, and every remaining test fails.\n\nTo show it: run many workers, or use `-j1` alongside other module compiles, each evaluating a program that compiles slowly.",
+        "line": 191
+      },
+      {
+        "file": "wado-run-pjrt/src/main.rs",
+        "summary": "The PJRT runner names its device by the plugin file's size and modification time alone, so a cached core:eval outcome can be reused for a different physical device.",
+        "detail": "`serve` passes `file_identity(&path)`, the plugin's length and mtime, as `device`. With the runner binary's identity, that is all `EvalHost::key` hashes. It says nothing about the hardware or machine the plugin drives.\n\nThe same plugin file can drive another GPU model or device count, or be steered by its environment (for example CUDA_VISIBLE_DEVICES). A tarball copied with its mtimes kept gives two machines identical identities. In all these cases an outcome cached on one device is returned as `Prepared::Settled` on another, and the program never runs there.\n\nThe webgpu runner avoids this by putting the adapter list, with names and drivers, into its identity.",
+        "line": 110
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 4585,
+      "output_tokens": 1914,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "`Programs::ended()` can finish, and `Ran` can be sent, while one of the test's evaluations is still waiting for wado's answer. The late `EvalRan { by_test: true }` then hits a test that is no longer running on wado's side.",
+            "detail": "In `evaluate`, the read guard `starting` is dropped right after the `Eval` request is sent. The second read guard (`_running`) is only taken once `answered` resolves, so nothing is held while wado compiles. If the test's store drops during that window (for example, the test ends while its eval is outstanding, which this change says it handles), `ended()` gets the write lock at once and the runner sends `Ran`. wado then clears `wire.running`. When wado's compile finishes it sends `Evaluated { Run }`. The runner sees the caller is closed and still sends `EvalRan { by_test: true, outcome: None }`. wado's `route` then calls `wire.running_clock(\"an evaluated program\")`. With no test running, that fails as a protocol break and gives up the runner, so every later test fails with \"the runner broke the protocol\". If the next test has already started, `leave_eval` is instead called on that test's clock, which never entered an eval, and its timing goes wrong. This also breaks the promise that a test is reported only once no program it started can still run. A test would show it if it ends, by a trap or a worker's failure, while its own `core:eval` call is still being compiled by wado. One fix is to keep the read guard until the answer has been handled; another is to have wado leave the clock it captured at `Eval` time rather than look up the running one.",
+            "line": 0
+          }
+        ],
+        "turns": 3,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 60,
+              "limit": 320
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 12885
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 1,
+              "limit": 700
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 30272
+          }
+        ],
+        "usage": {
+          "input_tokens": 8,
+          "output_tokens": 3115,
+          "cache_creation_input_tokens": 33782,
+          "cache_read_input_tokens": 37523,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001435,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 16211,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.570298483,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 672,
+              "cache_creation_input_tokens": 5101,
+              "cache_read_input_tokens": 16211,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.982126948,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2300,
+              "cache_creation_input_tokens": 12470,
+              "cache_read_input_tokens": 21312,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-host/src/test_serve.rs:162 impl Programs, wado-cli/src/test_runner.rs:403 impl Programs, wado-host/src/eval_program.rs:91 impl<T: Guest> ProgramRunner<T>, wado-host/src/test_serve.rs:373 fn serve, wado-host/src/file_identity.rs:1 , wado-cli/src/eval_host.rs:565 impl Record, wado-host/src/eval_program.rs:200 fn run, wado-host/src/sync.rs:83 fn aborting_on_panic, wado-host/src/lib.rs:10 mod file_identity, wado-run-pjrt/tests/device/device_test.wado:30 test \"a trap on the runner is the test's\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "Possible defect, not confirmed: the runner's EVAL_WITHIN deadline also counts time `wado` spends waiting for a CPU permit and compiling, and nothing on `wado`'s side bounds that wait, so a busy `wado` can make the runner shut itself down.",
+            "detail": "In `Programs::evaluate` the 300 s `time::timeout(EVAL_WITHIN, asked)` starts when the runner sends `Eval` and ends only when the `Evaluated` answer arrives. During that time, `wado` runs `Programs::answer` → `EvalHost::prepare_for` → `compile`. That first waits on `permit_on(Budget::Runner)`, a permit from the run's shared CPU semaphore, with no time limit, and then compiles for up to COMPILE_TIME_LIMIT (120 s). `wado`'s own EVAL_WITHIN timer in `answer` starts only after `prepare_for` returns. So when many evaluations are waiting for permits, the runner's deadline can pass first. Examples: a test whose workers each call `core:eval`, or permits still held by module compiles or by abandoned compile threads. The runner then calls `end(\"wado test did not answer core:eval within 300s\")` and exits. Every test still to run on it fails, even though `wado` is working normally and nothing timed out on its side. To show it: run a test that starts more workers than the CPU budget, each evaluating a program that compiles slowly (near the 120 s limit). The later evaluations' permit wait plus compile time goes over 300 s and the runner process exits. I have not run this, and I have not checked whether the earlier code had the same gap.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn prepare_for|fn key|host_id|fn run\\(|Ready \\{|fn session_key|struct Programs",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 16851
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "prepare_for|fn key_of|fn run_for|host:|Programs \\{|struct Programs",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 18243
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 100,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7970
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 1,
+              "limit": 400
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 17470
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 60,
+              "limit": 430
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 17058
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EVAL_WITHIN|COMPILE_TIME_LIMIT: |const COMPILE_TIME_LIMIT",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2451
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 446,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2317
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn next_joined",
+              "path": "wado-host/src/sync.rs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 691
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn test_parts|test_serve::serve|serve\\(session",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 8618
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn link|test_parts|add_to_linker",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-C": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2557
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "identity",
+              "path": "wado-run-webgpu/src",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 4887
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "clock",
+              "path": "wado-host/src/test_serve.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 619
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 545,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3982
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn run_test",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 2578
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/file_identity.rs",
+              "offset": 28
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 799
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 11670,
+          "cache_creation_input_tokens": 68454,
+          "cache_read_input_tokens": 747533,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001492,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1083,
+              "cache_creation_input_tokens": 11499,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.46289525,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 176,
+              "cache_creation_input_tokens": 9043,
+              "cache_read_input_tokens": 15818,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.721624796,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 9609,
+              "cache_read_input_tokens": 24861,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.758144074,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1110,
+              "cache_creation_input_tokens": 10313,
+              "cache_read_input_tokens": 34470,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.828987969,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1305,
+              "cache_creation_input_tokens": 7528,
+              "cache_read_input_tokens": 44783,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.41974927,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1231,
+              "cache_creation_input_tokens": 2535,
+              "cache_read_input_tokens": 52311,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.134776155,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 202,
+              "cache_creation_input_tokens": 2135,
+              "cache_read_input_tokens": 54846,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.25005284,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1103,
+              "cache_creation_input_tokens": 516,
+              "cache_read_input_tokens": 56981,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 71.340521314,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 200,
+              "cache_creation_input_tokens": 5391,
+              "cache_read_input_tokens": 57497,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.653854585,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 169,
+              "cache_creation_input_tokens": 1309,
+              "cache_read_input_tokens": 62888,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.574596552,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 457,
+              "cache_creation_input_tokens": 2670,
+              "cache_read_input_tokens": 64197,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.305632739,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 700,
+              "cache_read_input_tokens": 66867,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.682771984,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 440,
+              "cache_creation_input_tokens": 1780,
+              "cache_read_input_tokens": 67567,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 86.38833237,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1659,
+              "cache_creation_input_tokens": 1434,
+              "cache_read_input_tokens": 69347,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 104.013823076,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2221,
+              "cache_creation_input_tokens": 1992,
+              "cache_read_input_tokens": 70781,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-cli/src/test_runner.rs:494 fn route, wado-cli/src/eval_host.rs:223 fn prepare, wado-host/src/test_protocol.rs:127 enum FromRunner, wado-host/src/test_serve.rs:162 impl Programs, wado-cli/src/test_runner.rs:403 impl Programs, wado-host/src/eval_program.rs:91 impl<T: Guest> ProgramRunner<T>, wado-host/src/file_identity.rs:1 , wado-cli/src/eval_host.rs:565 impl Record, wado-cli/src/eval_host.rs:553 enum Prepared",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "When a test returns while a program one of its workers evaluated is still running, the runner holds back the test's `Ran` until that program ends. Meanwhile `wado`'s deadline (test timeout + RUN_GRACE) keeps running, so `wado` stops the runner and every test still waiting on it fails.",
+            "detail": "In `serve`, `programs.ended().await` takes the device write lock before `Ran` is sent. It therefore waits for every evaluation that holds `_running`, including one a worker started. Such an evaluation is `by_test: false`: the runner gives it `clock: None` and `wado`'s `route` passes no clock, so neither side pauses the test's clock while it runs. On the `wado` side, `RemoteModule::run` asks with `timeout + RUN_GRACE` (10 s) on that clock.\n\nHow to see it: a test with a short timeout starts a worker whose `eval` program runs longer than the timeout plus 10 s on the device (fuel only bounds wasm instructions, not device time), then returns. Under a plain `wado test` the worker's store, and with it the evaluation, ends with the test. Under `--on`, the runner waits in `ended()` for the program to finish. `wado`'s `ask` then hits `passed(clock, within)`, calls `wire.missed(\"the test\", …)` and gives up the runner, so every remaining test in the run fails with \"the runner was stopped\". The test itself is reported as timed out, although it had returned within its timeout.\n\nThis contradicts the comment on `RemoteEval.clock`, which says no deadline counts a worker's time, and the spec, which says the runner is stopped only for a test that does not end shortly after its timeout or for an evaluated program that runs too long (EVAL_WITHIN = 300 s).",
+            "line": 0
+          }
+        ],
+        "turns": 24,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 140,
+              "limit": 240
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 9616
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "running|fn leave_eval|fn enter_eval",
+              "path": "wado-cli/src/test_runner.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 896
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 330,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3668
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (enter_eval|leave_eval)",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1631
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Deadline::Timeout|fn run_test",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2307
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 225,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2723
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 120,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 4771
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 540,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1747
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 253,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1253
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/eval_program.rs",
+              "offset": 32,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 6975
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_serve::serve|serve\\(\\s*session|fn evaluated|Ready \\{|host_identity|gpu.adapter",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 7941
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 180,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 10705
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/host.rs",
+              "offset": 150,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2780
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/main.rs",
+              "offset": 95,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 882
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn running_binary",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 919
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 30,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 13129
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 50,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1278
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EVAL_WITHIN|evaluated program",
+              "output_mode": "content",
+              "glob": "!**/generated/**"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 3050
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/guest.rs",
+              "offset": 200,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 4017
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "InsecureRandom::Fixed|fn fixed_seed|pub fn add_to_linker",
+              "path": "wado-host/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 9879
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 446,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 2317
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Evaluated|fn forward",
+              "path": "wado-host/src/test_serve.rs",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 1711
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "const COMPILE_TIME_LIMIT|const SILENCE|const RUN_GRACE",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 272
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/wep-2026-12-21-test-on-runner.md",
+              "offset": 140,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 3955
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/spec-testing.md",
+              "offset": 80,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 1611
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn describe",
+              "path": "wado-run-webgpu/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 956
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-host",
+                "--lib",
+                "test_serve"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s\n     Running unittests src/lib.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-host/e734339d410e7e6b/out/wado_host-e734339d410e7e6b)\n</stderr>\n<stdout>\n\nrunning 3 tests\ntest test_serve::tests::options_given_as_args_read_back_as_themselves ... ok\ntest test_serve::tests::a_program_whose_caller_is_gone_does_not_run_and_is_still_reported ... ok\ntest test_serve::tests::a_test_has_not_ended_while_a_program_it_left_behind_runs ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 154 filtered out; finished in 0.05s\n\n</stdout>",
+            "turn": 23,
+            "bytes": 656
+          }
+        ],
+        "usage": {
+          "input_tokens": 50,
+          "output_tokens": 19534,
+          "cache_creation_input_tokens": 72493,
+          "cache_read_input_tokens": 1059002,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000000997,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 717,
+              "cache_creation_input_tokens": 11574,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.449968017,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1982,
+              "cache_creation_input_tokens": 4293,
+              "cache_read_input_tokens": 15893,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.424062784,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 212,
+              "cache_creation_input_tokens": 2314,
+              "cache_read_input_tokens": 20186,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.901128153,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 865,
+              "cache_creation_input_tokens": 2471,
+              "cache_read_input_tokens": 22500,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.812566833,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1981,
+              "cache_read_input_tokens": 24971,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.229958212,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 702,
+              "cache_creation_input_tokens": 1204,
+              "cache_read_input_tokens": 26952,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.55412187,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 246,
+              "cache_creation_input_tokens": 3391,
+              "cache_read_input_tokens": 28156,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.443392718,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 262,
+              "cache_creation_input_tokens": 725,
+              "cache_read_input_tokens": 31547,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.412076497,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 566,
+              "cache_creation_input_tokens": 3263,
+              "cache_read_input_tokens": 32272,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.546413322,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 4933,
+              "cache_read_input_tokens": 35535,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.964011226,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 281,
+              "cache_creation_input_tokens": 4439,
+              "cache_read_input_tokens": 40468,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.990194152,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 336,
+              "cache_creation_input_tokens": 1478,
+              "cache_read_input_tokens": 44907,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.078325026,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 154,
+              "cache_creation_input_tokens": 1213,
+              "cache_read_input_tokens": 46385,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.908577267,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 348,
+              "cache_creation_input_tokens": 5167,
+              "cache_read_input_tokens": 47598,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.398268507,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1304,
+              "cache_creation_input_tokens": 881,
+              "cache_read_input_tokens": 52765,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 86.964398258,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 656,
+              "cache_creation_input_tokens": 2644,
+              "cache_read_input_tokens": 53646,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 93.580181901,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 391,
+              "cache_creation_input_tokens": 2258,
+              "cache_read_input_tokens": 56290,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 97.403974857,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2257,
+              "cache_creation_input_tokens": 5085,
+              "cache_read_input_tokens": 58548,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 119.348228088,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1240,
+              "cache_creation_input_tokens": 3161,
+              "cache_read_input_tokens": 63633,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 131.590557061,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1317,
+              "cache_creation_input_tokens": 1934,
+              "cache_read_input_tokens": 66794,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 145.517045817,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 357,
+              "cache_creation_input_tokens": 1462,
+              "cache_read_input_tokens": 68728,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 149.628376185,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 954,
+              "cache_creation_input_tokens": 2435,
+              "cache_read_input_tokens": 70190,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 159.263427601,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2402,
+              "cache_creation_input_tokens": 1469,
+              "cache_read_input_tokens": 72625,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 184.257060302,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1774,
+              "cache_creation_input_tokens": 2718,
+              "cache_read_input_tokens": 74094,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-host/src/test_serve.rs:373 fn serve, wado-cli/src/test_runner.rs:494 fn route, wado-cli/src/eval_host.rs:223 fn prepare, wado-host/src/eval_program.rs:200 fn run, wado-host/src/test_protocol.rs:127 enum FromRunner, wado-host/src/test_serve.rs:148 struct Programs, wado-host/src/eval_program.rs:1 , wado-host/src/eval_program.rs:73 struct ProgramRunner",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 25,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EvalRan|Programs|prepare_for|record|programs",
+              "path": "wado-cli/src/test_runner.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1701
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 40,
+              "limit": 580
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 25221
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 100,
+              "limit": 460
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 18520
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn enter_eval|fn leave_eval|fn own|Deadline::Timeout|timeout\\(",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1580
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 180,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 5012
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EVAL_WITHIN|Budget::Runner|enum Budget|COMPILE_WITHIN|fn keep_success|fn keep\\b|fn keep\\(",
+              "output_mode": "content",
+              "-A": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 17113
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 60,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 8232
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "cpu_permit|give_back|fn compile\\b|async fn compile",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1368
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1880,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 3473
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 240,
+              "limit": 360
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 15445
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub const (EVAL_WITHIN|SILENCE|RUN_GRACE)|const COMPILE_TIME_LIMIT",
+              "output_mode": "content",
+              "-B": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2000
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_serve::serve|serve\\(session",
+              "output_mode": "content",
+              "-B": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 8935
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "identity",
+              "path": "wado-run-webgpu/src",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 5756
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/eval_program.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 13361
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn spawn_detached_on",
+              "path": "wado-host/src/sync.rs",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 663
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^pub fn (spawn|join|select)\\b",
+              "path": "wado-compiler/lib/core",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 245
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Self::captured|fn evaluated|fn new_capturing_stdio|fn new_no_inherit",
+              "path": "wado-host/src/guest.rs",
+              "output_mode": "content",
+              "-B": 12,
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 3015
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^fn link|^pub fn link",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 1321
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^fn link|^pub fn link",
+              "path": "wado-run-pjrt/src/host.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 181
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl<T> Pending|pub fn wait|pub fn close|pub fn answer|pub fn closing",
+              "path": "wado-host/src/test_protocol.rs",
+              "output_mode": "content",
+              "-A": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 2316
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_eval_check/check_test.wado",
+              "content": "use { eval } from \"core:eval\";\n\ntest \"hello\" {\n    let out = eval(`use { println, Stdout } from \"core:cli\";\n    export fn run() with Stdout { println(\"hello\"); }`).unwrap();\n    assert out.status matches { Exited(0) };\n    assert out.stdout == \"hello\\n\";\n}\n\ntest \"eprint\" {\n    let out = eval(`use { eprintln, Stderr } from \"core:cli\";\n    export fn run() with Stderr { eprintln(\"e\"); }`).unwrap();\n    assert out.status matches { Exited(0) };\n    assert out.stderr == \"e\\n\";\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 36
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "--no-cache",
+                "tmp_eval_check/check_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test --no-cache tmp_eval_check/check_test.wado`\n</stderr>\n<stdout>\n[467ms] 0/1 files (0%) · 0 tests, 0 failed\n\ncompile: 1 ok, 0 failed  [cpu: 515ms]\nload:    1 ok, 0 failed  [cpu: 39ms]\ntest:    2 passed, 0 failed  [cpu: 1.41s]\nwall:    1.73s\n</stdout>",
+            "turn": 19,
+            "bytes": 422
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Caller::of_entry|DevDependencies::",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 2112
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "evaluated program|EvalRan",
+              "glob": "{docs/**,wado-host/src/test_protocol.rs}",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 6810
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn next_joined",
+              "path": "wado-host/src/sync.rs",
+              "output_mode": "content",
+              "-B": 4,
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 650
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn add_webgpu_to_linker|pub fn add_to_linker",
+              "path": "wado-run-webgpu/src",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "add_webgpu_to_linker",
+              "output_mode": "content",
+              "glob": "**/*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 160
+          }
+        ],
+        "usage": {
+          "input_tokens": 52,
+          "output_tokens": 22710,
+          "cache_creation_input_tokens": 96680,
+          "cache_read_input_tokens": 1581833,
+          "long_prompts": {
+            "input_tokens": 4,
+            "output_tokens": 948,
+            "cache_creation_input_tokens": 1391,
+            "cache_read_input_tokens": 200402,
+            "long_prompts": null
+          }
+        },
+        "requests": [
+          {
+            "started": 0.000001484,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 12463,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.578090996,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 892,
+              "cache_read_input_tokens": 16782,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.03359478,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 538,
+              "cache_creation_input_tokens": 9849,
+              "cache_read_input_tokens": 17674,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.773141843,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1234,
+              "cache_creation_input_tokens": 7588,
+              "cache_read_input_tokens": 27523,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.653673402,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 296,
+              "cache_creation_input_tokens": 1864,
+              "cache_read_input_tokens": 35111,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.860118345,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 873,
+              "cache_creation_input_tokens": 2268,
+              "cache_read_input_tokens": 36975,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.046479931,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 442,
+              "cache_creation_input_tokens": 9504,
+              "cache_read_input_tokens": 39243,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.822187455,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 4558,
+              "cache_read_input_tokens": 48747,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.282629694,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 196,
+              "cache_creation_input_tokens": 1503,
+              "cache_read_input_tokens": 53305,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.522888407,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 536,
+              "cache_creation_input_tokens": 6156,
+              "cache_read_input_tokens": 54808,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.159005067,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1673,
+              "cache_creation_input_tokens": 1469,
+              "cache_read_input_tokens": 60964,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.207228445,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 226,
+              "cache_creation_input_tokens": 6245,
+              "cache_read_input_tokens": 62433,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.074821218,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 99,
+              "cache_creation_input_tokens": 3155,
+              "cache_read_input_tokens": 68678,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.391266218,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3761,
+              "cache_creation_input_tokens": 5870,
+              "cache_read_input_tokens": 71833,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 106.481544359,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 323,
+              "cache_creation_input_tokens": 4056,
+              "cache_read_input_tokens": 77703,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.286272203,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1004,
+              "cache_creation_input_tokens": 451,
+              "cache_read_input_tokens": 81759,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 120.273526607,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 516,
+              "cache_creation_input_tokens": 2242,
+              "cache_read_input_tokens": 82210,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 124.988699028,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1933,
+              "cache_creation_input_tokens": 1186,
+              "cache_read_input_tokens": 84452,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 144.290546676,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2248,
+              "cache_creation_input_tokens": 2840,
+              "cache_read_input_tokens": 85638,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 166.430304766,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2198,
+              "cache_creation_input_tokens": 2555,
+              "cache_read_input_tokens": 88478,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 189.549943537,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 335,
+              "cache_creation_input_tokens": 3143,
+              "cache_read_input_tokens": 91033,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 193.260368299,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1733,
+              "cache_creation_input_tokens": 3411,
+              "cache_read_input_tokens": 94176,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 210.101965524,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1177,
+              "cache_creation_input_tokens": 2021,
+              "cache_read_input_tokens": 97587,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 221.889067985,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 110,
+              "cache_creation_input_tokens": 1186,
+              "cache_read_input_tokens": 99608,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 223.392700852,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 838,
+              "cache_creation_input_tokens": 205,
+              "cache_read_input_tokens": 100794,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-host/src/eval_program.rs:144 fn unlinked, wado-host/src/test_protocol.rs:113 enum EvalAnswer, wado-cli/src/eval_host.rs:210 fn prepare_for, wado-compiler/lib/core/eval.wado:1 , wado-host/src/eval_program.rs:44 fn eval_opt_level, wado-cli/src/test_runner.rs:104 fn missed, wado-host/src/file_identity.rs:29 fn running_binary, wado-host/src/guest.rs:245 fn captured, wado-host/src/test_serve.rs:1 , wado-host/src/test_serve.rs:6 , wado-host/src/test_serve.rs:258 fn run, wado-cli/src/test_runner.rs:1 , wado-cli/src/test_runner.rs:396 struct Programs",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-cli/src/test_runner.rs",
+            "summary": "A runner can end the whole run because wado was slow to answer an `eval`. wado takes as long as it needs to compile the program, while the runner allows only EVAL_WITHIN (300 s) from its `Eval` request and then exits.",
+            "detail": "The runner starts `time::timeout(EVAL_WITHIN, asked)` (test_serve.rs `Programs::evaluate`) when it sends `Eval`. If nothing has come back by then, it `end`s the process with \"wado test did not answer core:eval within 300s\", which fails every test left in the run. On wado's side, `Programs::answer` calls `prepare_for(..., Budget::Runner)` without any deadline. That first waits for a permit of the shared CPU semaphore. Under `-j1`, or while every permit is held by the compiles and loads of the other test modules (`run_single_test`, the build), that wait has no bound. Then comes up to COMPILE_TIME_LIMIT (120 s) of compile, and before that `Dependencies::of` resolves the dependencies. wado's own EVAL_WITHIN timer only starts after the compile. So a busy `wado test --on` with a large program or a cold dependency compile can pass the runner's 300 s while making progress, and the runner kills itself. Nothing bounds the time from request to answer on wado's side, and an evaluation waiting for the CPU budget does not jump ahead of other work. How to show it: run `wado test --on <runner> -j1` with a test whose `eval` source compiles slowly while other modules compile, or shorten EVAL_WITHIN in a test.",
+            "line": 0
+          }
+        ],
+        "turns": 24,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "struct Programs|impl Programs|fn answer|EvalRan|enter_eval|leave_eval",
+              "path": "wado-cli/src/test_runner.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 469
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 336,
+              "limit": 112
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4594
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn prepare_for|fn keep_success|fn outcome\\b|fn key|THIS_HOST|host: &str",
+              "path": "wado-cli/src/eval_host.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 328
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 64,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 8964
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 540,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2489
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "cpu|Semaphore|EvalHost::new",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "glob": "{test*.rs,commands/test*.rs}"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EvalHost::new|acquire_owned|RemoteModule|\\.run\\(export|cpu_permit",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1890
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1895,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3659
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Evaluated|EvalRan|RemoteEval|programs|spawn_detached_on|in_flight|running",
+              "path": "wado-host/src/test_serve.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1565
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 90,
+              "limit": 460
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 18416
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn enter_eval|fn leave_eval|fn own",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1290
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn run_test|select!|Deadline::Timeout|own\\(\\)",
+              "path": "wado-host/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 792
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 185,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4264
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn running_binary",
+              "path": "wado-host/src/file_identity.rs",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 852
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "identity\\(|pinned|fn describe",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 877
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 130,
+              "limit": 215
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 8797
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "func_wrap|trait Host|fn add_to_linker",
+              "path": "wado-host/src/eval_program.rs",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 548
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EVAL_WITHIN: |SILENCE: |RUN_GRACE: ",
+              "output_mode": "content",
+              "-B": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 1413
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/eval_program.rs",
+              "offset": 70,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 6985
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Caller::of_entry|DevDependencies::",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 2112
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 242,
+              "limit": 75
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 3029
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "evaluated program|core:eval",
+              "path": "docs",
+              "output_mode": "content",
+              "glob": "*test*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 1256
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/wep-2026-12-21-test-on-runner.md",
+              "offset": 120,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 5012
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_serve::serve|fn link",
+              "output_mode": "content",
+              "-A": 15,
+              "glob": "wado-run-*/src/**/*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 3359
+          }
+        ],
+        "usage": {
+          "input_tokens": 50,
+          "output_tokens": 13897,
+          "cache_creation_input_tokens": 57258,
+          "cache_read_input_tokens": 861721,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001055,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 11774,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.545202078,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 395,
+              "cache_read_input_tokens": 16093,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.121252919,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 457,
+              "cache_creation_input_tokens": 1906,
+              "cache_read_input_tokens": 16488,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.736405385,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 617,
+              "cache_read_input_tokens": 18394,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.843668774,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 569,
+              "cache_creation_input_tokens": 4937,
+              "cache_read_input_tokens": 19011,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.569116843,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 134,
+              "cache_creation_input_tokens": 578,
+              "cache_read_input_tokens": 23948,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.462060235,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1064,
+              "cache_read_input_tokens": 24526,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.849637328,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 198,
+              "cache_creation_input_tokens": 1536,
+              "cache_read_input_tokens": 25590,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.895273169,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 846,
+              "cache_read_input_tokens": 27126,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.452017482,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1260,
+              "cache_creation_input_tokens": 7090,
+              "cache_read_input_tokens": 27972,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.211002057,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 941,
+              "cache_creation_input_tokens": 1812,
+              "cache_read_input_tokens": 35062,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.262237819,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 1307,
+              "cache_read_input_tokens": 36874,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.716511242,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1246,
+              "cache_creation_input_tokens": 1780,
+              "cache_read_input_tokens": 38181,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.536549719,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 366,
+              "cache_creation_input_tokens": 1622,
+              "cache_read_input_tokens": 39961,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.190475274,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 759,
+              "cache_read_input_tokens": 41583,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.594213763,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 871,
+              "cache_creation_input_tokens": 3621,
+              "cache_read_input_tokens": 42342,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.469191,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1473,
+              "cache_creation_input_tokens": 1136,
+              "cache_read_input_tokens": 45963,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.259680276,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 625,
+              "cache_creation_input_tokens": 2128,
+              "cache_read_input_tokens": 47099,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 96.899768796,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1515,
+              "cache_creation_input_tokens": 3572,
+              "cache_read_input_tokens": 49227,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.81107427,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 138,
+              "cache_creation_input_tokens": 2460,
+              "cache_read_input_tokens": 52799,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 113.579454561,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 644,
+              "cache_creation_input_tokens": 1274,
+              "cache_read_input_tokens": 55259,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 120.212066876,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 1204,
+              "cache_read_input_tokens": 56533,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 121.663490103,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 301,
+              "cache_creation_input_tokens": 1897,
+              "cache_read_input_tokens": 57737,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 124.911729842,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2103,
+              "cache_creation_input_tokens": 1943,
+              "cache_read_input_tokens": 59634,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-cli/src/eval_host.rs:3 , wado-cli/src/test_runner.rs:448 fn read, wado-host/src/guest.rs:236 fn evaluated, wado-cli/src/eval_host.rs:255 fn evaluate, wado-host/src/eval_program.rs:82 impl ProgramRunner<GuestState>, wado-host/src/sync.rs:75 fn spawn_detached_on, wado-host/src/test_serve.rs:549 fn run, wado-run-webgpu/src/host.rs:336 fn identity, wado-cli/src/test_runner.rs:114 fn running_clock, wado-cli/src/test_runner.rs:163 fn over",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-run-pjrt/src/main.rs",
+            "summary": "The PJRT runner names its device by the plugin file's size and modification time alone, so a cached core:eval outcome can be reused for a different physical device.",
+            "detail": "`serve` passes `file_identity(&path)` to `test_serve::serve` as `device`. That identity is only the plugin's byte length and mtime. Together with the runner binary's size and mtime, it is the whole `host` string that `EvalHost::key` hashes. It says nothing about the hardware the plugin drives or the machine it runs on. The same PJRT plugin, for example a CUDA or TPU plugin, can drive another GPU model or another device count, or be steered by its environment (CUDA_VISIBLE_DEVICES and the like). The same release tarball with preserved mtimes also gives two `--on` machines identical binary and plugin identities. In all of these cases the key is the same, so an outcome cached on one device is returned as `Prepared::Settled` for a test on another, and the program never runs there. The webgpu runner avoids this by putting the adapter list, with names and drivers, into its identity. To show it: run `wado test --on` with a PJRT GPU plugin on machine A, then on machine B with a different GPU and the same plugin file copied with its mtime kept, or on A again with CUDA_VISIBLE_DEVICES changed. The second run answers the eval from the cache and does not run the program on the new device.",
+            "line": 0
+          }
+        ],
+        "turns": 16,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn new|fn to_wasmtime|pub fn eval_opt_level",
+              "path": "wado-host/src/eval_program.rs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 526
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn eval_opt_level",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1055
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 29253
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/file_identity.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1985
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 336,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2673
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EvalRan|fn eval_on_runner|Record|host_key|\\.key\\(",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5421
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 160,
+              "limit": 440
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 18650
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 180,
+              "limit": 600
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 25438
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/fingerprint.rs",
+              "offset": 36,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1646
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn listed",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 791
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "cpu_permit|acquire_owned|\\.run\\(&export|remote.*\\.run\\(|module\\.run\\(",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1855
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1490,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3203
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1905,
+              "limit": 35
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1720
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn run_test|abandon|detach|join",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 109
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 175,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 3763
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 254,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1111
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn test_parts|fn worker|impl WorkerState|impl TestGuest|test\\.as_mut|test\\.as_ref|expect\\(",
+              "path": "wado-run-pjrt/src/host.rs",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1226
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/eval_program.rs",
+              "offset": 60,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 8393
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn describe",
+              "path": "wado-run-webgpu/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 956
+          }
+        ],
+        "usage": {
+          "input_tokens": 34,
+          "output_tokens": 10720,
+          "cache_creation_input_tokens": 66386,
+          "cache_read_input_tokens": 724718,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001172,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 498,
+              "cache_creation_input_tokens": 12737,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.461909695,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 1328,
+              "cache_read_input_tokens": 17056,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.018788825,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 708,
+              "cache_creation_input_tokens": 11636,
+              "cache_read_input_tokens": 18384,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.632676143,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 691,
+              "cache_creation_input_tokens": 1526,
+              "cache_read_input_tokens": 30020,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.968724361,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 4284,
+              "cache_read_input_tokens": 31546,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.544247625,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 291,
+              "cache_creation_input_tokens": 7362,
+              "cache_read_input_tokens": 35830,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.115547328,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1520,
+              "cache_creation_input_tokens": 10027,
+              "cache_read_input_tokens": 43192,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.641412623,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 833,
+              "cache_creation_input_tokens": 2697,
+              "cache_read_input_tokens": 53219,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 49.961227369,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 205,
+              "cache_creation_input_tokens": 1695,
+              "cache_read_input_tokens": 55916,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.177544321,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 568,
+              "cache_creation_input_tokens": 1951,
+              "cache_read_input_tokens": 57611,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.518963971,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 620,
+              "cache_read_input_tokens": 59562,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.088165243,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 616,
+              "cache_creation_input_tokens": 1584,
+              "cache_read_input_tokens": 60182,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.838041741,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1409,
+              "cache_creation_input_tokens": 1054,
+              "cache_read_input_tokens": 61766,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.310648031,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 195,
+              "cache_creation_input_tokens": 1932,
+              "cache_read_input_tokens": 62820,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 83.63162999,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1647,
+              "cache_creation_input_tokens": 3791,
+              "cache_read_input_tokens": 64752,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 99.760425527,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1217,
+              "cache_creation_input_tokens": 2162,
+              "cache_read_input_tokens": 68543,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-run-pjrt/src/host.rs:213 fn serve, wado-cli/src/test_runner.rs:317 fn set_up, wado-run-pjrt/src/main.rs:107 fn serve, wado-run-webgpu/src/host.rs:306 fn gpu, wado-cli/src/eval_host.rs:136 fn key, wado-cli/src/fingerprint.rs:1 , wado-host/src/file_identity.rs:39 fn running_exe, wado-host/src/file_identity.rs:44 fn running_exe, wado-host/src/test_protocol.rs:1 , wado-host/src/test_protocol.rs:77 enum ToRunner, wado-run-webgpu/src/host.rs:188 fn serve, wado-cli/src/eval_host.rs:118 fn unstarted, wado-cli/src/eval_host.rs:561 struct Record, wado-cli/src/test_runner.rs:44 struct Wire, wado-host/src/eval_program.rs:69 type Link, wado-host/src/guest.rs:209 fn new_capturing_stdio, wado-host/src/test_serve.rs:144 type RunProgram, wado-host/src/test_serve.rs:236 struct RemoteEval, wado-host/src/test_serve.rs:290 struct Session, wado-host/src/test_protocol.rs:69 const EVAL_WITHIN, wado-host/src/test_serve.rs:128 struct Wire",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 25,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 300,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 12773
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "identity|fn running_binary",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 33328
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "identity|running_binary",
+              "output_mode": "content",
+              "glob": "*.rs",
+              "path": "wado-run-webgpu",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3215
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn running_binary",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 919
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/file_identity.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1985
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 1,
+              "limit": 500
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 20245
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 1,
+              "limit": 125
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5558
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (enter_eval|leave_eval|own)\\b",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 19659
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 525,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7880
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 30,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3503
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn run_test",
+              "path": "wado-host/src/test_run.rs",
+              "output_mode": "content",
+              "-A": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3050
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_serve::serve\\(|fn listed",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 18271
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/eval_host.rs",
+              "offset": 32,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 19204
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn keep_success|fn keep\\b|struct Record|impl Record",
+              "path": "wado-cli/src/eval_host.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1744
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub const (EVAL_WITHIN|SILENCE|RUN_GRACE|HEARTBEAT)|EvalRan \\{|Evaluated \\{",
+              "path": "wado-host/src/test_protocol.rs",
+              "output_mode": "content",
+              "-B": 6,
+              "-A": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2139
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "cpu_permit|Semaphore|permit|remote|Runner::start|runner\\.",
+              "path": "wado-cli/src/test.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2604
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "serve\\(|device",
+              "path": "wado-run-pjrt/src/host.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 451
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "host::serve\\(|file_identity|fn device",
+              "path": "wado-run-pjrt/src",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1820
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 180,
+              "limit": 250
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 10490
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn describe",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 508
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_run.rs",
+              "offset": 253,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1341
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl<T> Pending<T>|pub fn (answer|wait|close|closing)",
+              "path": "wado-host/src/test_protocol.rs",
+              "output_mode": "content",
+              "-A": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 2316
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "(evaluat|eval)[^\\n]*(stopped|300|five minutes)",
+              "path": "docs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 128
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "--on",
+              "path": "docs",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 2958
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "docs/wep-2026-12-21-test-on-runner.md",
+              "offset": 30,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 11005
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "test_parts|for_worker|\\.test\\b|report\\(",
+              "path": "wado-run-pjrt/src/host.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 798
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn serving|fn run\\(|Link<|make\\(|worker|Worker",
+              "path": "wado-host/src/eval_program.rs",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 1710
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/eval_program.rs",
+              "offset": 82,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 6254
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub async fn next_joined|pub fn spawn_detached_on",
+              "path": "wado-host/src/sync.rs",
+              "output_mode": "content",
+              "-B": 5,
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 1906
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test.rs",
+              "offset": 1480,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 4177
+          }
+        ],
+        "usage": {
+          "input_tokens": 52,
+          "output_tokens": 19406,
+          "cache_creation_input_tokens": 114222,
+          "cache_read_input_tokens": 1939514,
+          "long_prompts": {
+            "input_tokens": 14,
+            "output_tokens": 7047,
+            "cache_creation_input_tokens": 20626,
+            "cache_read_input_tokens": 741527,
+            "long_prompts": null
+          }
+        },
+        "requests": [
+          {
+            "started": 0.000001315,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 254,
+              "cache_creation_input_tokens": 11430,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.960155214,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 273,
+              "cache_creation_input_tokens": 18834,
+              "cache_read_input_tokens": 15749,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.913941504,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 2412,
+              "cache_read_input_tokens": 34583,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.849252627,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1186,
+              "cache_creation_input_tokens": 8855,
+              "cache_read_input_tokens": 36995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.383287755,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 318,
+              "cache_creation_input_tokens": 12430,
+              "cache_read_input_tokens": 45850,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.462222984,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 845,
+              "cache_creation_input_tokens": 5087,
+              "cache_read_input_tokens": 58280,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.071471682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 561,
+              "cache_creation_input_tokens": 2056,
+              "cache_read_input_tokens": 63367,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.579560144,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 159,
+              "cache_creation_input_tokens": 9333,
+              "cache_read_input_tokens": 65423,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.497680944,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 408,
+              "cache_creation_input_tokens": 7686,
+              "cache_read_input_tokens": 74756,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 43.943180728,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 797,
+              "cache_creation_input_tokens": 1121,
+              "cache_read_input_tokens": 82442,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.936241589,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1112,
+              "cache_creation_input_tokens": 1694,
+              "cache_read_input_tokens": 83563,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.439587499,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 222,
+              "cache_creation_input_tokens": 2195,
+              "cache_read_input_tokens": 85257,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 67.272803893,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 140,
+              "cache_creation_input_tokens": 409,
+              "cache_read_input_tokens": 87452,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.890523393,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 447,
+              "cache_creation_input_tokens": 1129,
+              "cache_read_input_tokens": 87861,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 74.169149622,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 134,
+              "cache_creation_input_tokens": 4675,
+              "cache_read_input_tokens": 88990,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.078887065,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 807,
+              "cache_creation_input_tokens": 377,
+              "cache_read_input_tokens": 93665,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 84.347922405,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1615,
+              "cache_creation_input_tokens": 1351,
+              "cache_read_input_tokens": 94042,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.422358738,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2918,
+              "cache_creation_input_tokens": 2522,
+              "cache_read_input_tokens": 95393,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 129.864985365,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 118,
+              "cache_creation_input_tokens": 2974,
+              "cache_read_input_tokens": 97915,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 131.601270992,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 1444,
+              "cache_read_input_tokens": 100889,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 133.344235841,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1283,
+              "cache_creation_input_tokens": 4054,
+              "cache_read_input_tokens": 102333,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 146.444790609,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 284,
+              "cache_creation_input_tokens": 2432,
+              "cache_read_input_tokens": 106387,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 149.719134997,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 910,
+              "cache_creation_input_tokens": 2901,
+              "cache_read_input_tokens": 108819,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 158.389144414,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3693,
+              "cache_creation_input_tokens": 1744,
+              "cache_read_input_tokens": 111720,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 196.433040341,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 647,
+              "cache_creation_input_tokens": 5077,
+              "cache_read_input_tokens": 113464,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-host/src/test_serve.rs:304 fn greet, wado-host/src/test_serve.rs:501 fn forward, wado-cli/src/eval_host.rs:1 , wado-cli/src/eval_host.rs:188 fn outcome, wado-cli/src/test.rs:263 fn spec, wado-cli/src/test_runner.rs:126 fn start, wado-run-pjrt/src/host.rs:32 struct Host, wado-run-webgpu/src/host.rs:29 struct Gpu, wado-run-webgpu/src/host.rs:40 struct Host, wado-cli/src/fingerprint.rs:36 fn binary_digest, wado-cli/src/test_runner.rs:91 fn give_up, wado-cli/src/test_runner.rs:272 fn ask",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-host/src/test_serve.rs",
+            "summary": "An evaluation whose test has already been reported still sends `EvalRan { by_test: true, .. }`. wado then treats that late report as a protocol break, or stops the clock of a different test.",
+            "detail": "In `Programs::evaluate`, the read guard `starting` is dropped as soon as the `Eval` request is sent, and the task then waits for wado's answer without holding `device`. Suppose the test's store drops while that answer is pending: a trap in another task, or the test's export returning while an `eval` subtask is still outstanding. `programs.ended()` then takes the write lock at once and `Ran` is sent, and wado sets `running = None` (test_runner.rs:370). wado's `Run` answer arrives later. The task takes `_running`, sees `caller.is_closed()`, and still sends `EvalRan { program, by_test: true, outcome: None }`. In wado's `route`, `wire.programs.answer` returns true, so it calls `wire.running_clock(\"an evaluated program\")?`. Between tests this fails with \"an evaluated program by a test, while none runs\", and the runner is given up as having broken the protocol. If the next test is already running, `leave_eval()` runs on that test's clock. If that test is not inside an eval, `TestClock::leave_eval` panics with \"a test leaves only the eval it entered\", and the panic in wado's reader ends the run. If it is inside one, its clock restarts early. The new unit test `a_program_whose_caller_is_gone_does_not_run_and_is_still_reported` exercises this caller-gone path with the default `by_test`, but only on the runner side; it never runs it against wado's `route`. To fix it, hold `device` across the whole evaluation, or send `by_test: false` / restart wado's clock some other way when the caller is gone.",
+            "line": 0
+          }
+        ],
+        "turns": 10,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 120,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6582
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/sync.rs",
+              "offset": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2464
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ended\\(\\)|Programs \\{|fn identity|identity\\(",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11412
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/test_serve.rs",
+              "offset": 380,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6034
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/src/host.rs",
+              "offset": 290,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3313
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "EvalRan|FromRunner::Eval\\b|FromRunner::Eval \\{|Evaluated",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5760
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 395,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7236
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn running_clock|running_clock|fn missed",
+              "path": "wado-cli/src/test_runner.rs",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2600
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn (enter|leave)_eval",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1360
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "running\\)|\\.running",
+              "path": "wado-cli/src/test_runner.rs",
+              "output_mode": "content",
+              "-B": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1594
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn pin\\b|fn pin\\(|fn listed|fn adapter_infos",
+              "path": "wado-run-webgpu/src/host.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2877
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-pjrt/src/main.rs",
+              "offset": 60,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2567
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-host/src/file_identity.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1985
+          }
+        ],
+        "usage": {
+          "input_tokens": 22,
+          "output_tokens": 5870,
+          "cache_creation_input_tokens": 40318,
+          "cache_read_input_tokens": 290013,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.00000112,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 12748,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.224978473,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 677,
+              "cache_creation_input_tokens": 2645,
+              "cache_read_input_tokens": 17067,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.060889729,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 7082,
+              "cache_read_input_tokens": 19712,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.262777211,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 755,
+              "cache_creation_input_tokens": 3870,
+              "cache_read_input_tokens": 26794,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.06037245,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 136,
+              "cache_creation_input_tokens": 3324,
+              "cache_read_input_tokens": 30664,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.745236905,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 236,
+              "cache_creation_input_tokens": 2894,
+              "cache_read_input_tokens": 33988,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.356253492,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 789,
+              "cache_creation_input_tokens": 1231,
+              "cache_read_input_tokens": 36882,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.257631152,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 930,
+              "cache_creation_input_tokens": 2054,
+              "cache_read_input_tokens": 38113,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.612344373,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 260,
+              "cache_creation_input_tokens": 2140,
+              "cache_read_input_tokens": 40167,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 43.30150264,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1735,
+              "cache_creation_input_tokens": 2330,
+              "cache_read_input_tokens": 42307,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: wado-host/src/guest.rs:104 const CAPTURED_STDIO_CAPACITY, wado-host/src/random.rs:11 fn add_to_linker, wado-host/src/sync.rs:1 , wado-host/src/sync.rs:63 fn spawn_detached, wado-host/src/test_serve.rs:97 struct TestParts, wado-host/src/test_serve.rs:246 fn for_worker, wado-host/src/test_serve.rs:531 fn load, wado-run-pjrt/src/main.rs:1 , wado-run-pjrt/wado.toml:1 , wado-host/src/test_serve.rs:589 mod tests, wado-run-pjrt/tests/device/device_test.wado:1 , wado-run-webgpu/tests/compute.rs:237 fn a_test_handed_to_the_runner_reaches_the_gpu, wado-host/src/eval_program.rs:273 mod tests, wado-run-webgpu/src/host.rs:433 mod tests, wado-run-pjrt/tests/device/wado.toml:1 , wado-run-pjrt/tests/plugin.rs:109 fn a_test_handed_to_the_runner_reaches_the_device",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "device_test|fixtures/",
+              "path": "wado-run-pjrt",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 644
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 440,
+              "limit": 116
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5081
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 1,
+              "limit": 165
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7500
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn prepare_for|fn keep_success|cache_dir|fn for_programs",
+              "path": "wado-cli/src/eval_host.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7818
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/test_runner.rs",
+              "offset": 270,
+              "limit": 135
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5568
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn derived_dir",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1341
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-cli",
+                "--bin",
+                "wado",
+                "test_runner::tests"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s\n     Running unittests src/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-cli/fd90412fa432c157/out/wado-fd90412fa432c157)\n</stderr>\n<stdout>\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n</stdout>",
+            "turn": 6,
+            "bytes": 387
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-cli",
+                "--lib",
+                "test_runner::tests"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running unittests src/lib.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-cli/d45a5c54620cd634/out/wado_cli-d45a5c54620cd634)\n</stderr>\n<stdout>\n\nrunning 7 tests\ntest test_runner::tests::a_runner_gone_silent_fails_what_waits_on_it_and_is_stopped ... ok\ntest test_runner::tests::a_runner_setting_up_is_waited_on_past_its_hello ... ok\ntest test_runner::tests::a_test_the_runner_never_reports_times_out_and_stops_the_runner ... ok\ntest test_runner::tests::a_load_the_runner_never_reads_misses_its_deadline ... ok\ntest test_runner::tests::a_runner_that_beats_is_waited_on ... ok\ntest test_runner::tests::a_program_that_never_ends_misses_its_own_deadline_not_the_tests ... ok\ntest test_runner::tests::an_outcome_is_cached_for_its_host_once_the_program_exits_with_0 ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 1.79s\n\n</stdout>",
+            "turn": 7,
+            "bytes": 997
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 3312,
+          "cache_creation_input_tokens": 24643,
+          "cache_read_input_tokens": 158423,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001186,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 188,
+              "cache_creation_input_tokens": 9656,
+              "cache_read_input_tokens": 4319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.40947282,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 289,
+              "cache_creation_input_tokens": 530,
+              "cache_read_input_tokens": 13975,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.253872107,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 639,
+              "cache_creation_input_tokens": 5313,
+              "cache_read_input_tokens": 14505,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.798083796,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 304,
+              "cache_creation_input_tokens": 3678,
+              "cache_read_input_tokens": 19818,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.394212576,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1363,
+              "cache_creation_input_tokens": 2453,
+              "cache_read_input_tokens": 23496,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.007460597,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 2025,
+              "cache_read_input_tokens": 25949,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.766422048,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 97,
+              "cache_creation_input_tokens": 413,
+              "cache_read_input_tokens": 27974,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.983922389,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 222,
+              "cache_creation_input_tokens": 575,
+              "cache_read_input_tokens": 28387,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 9: wado-cli/src/test_runner.rs:556 mod tests, wado-run-pjrt/tests/fixtures/device_test.wado:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "An evaluation whose test has already been reported still sends `EvalRan { by_test: true, .. }`, because the read guard is dropped while wado's answer is pending. wado then treats the late report as a protocol break, or stops the clock of a different test.",
+        "detail": "In `Programs::evaluate`, the read guard `starting` is dropped as soon as the `Eval` request is sent. The second guard `_running` is taken only after the answer arrives, so nothing holds `device` while wado compiles. Suppose the test's store drops in that window, for example after a trap in another task, or when the test's export returns while an `eval` subtask is still outstanding. `programs.ended()` then takes the write lock at once, `Ran` is sent, and wado clears `running`.\n\nwado's `Run` answer arrives later. The task sees `caller.is_closed()` and still sends `EvalRan { by_test: true, outcome: None }`. wado's `route` then calls `wire.running_clock(\"an evaluated program\")`, and three things can happen:\n- Between tests this fails as a protocol break. The runner is given up, and every later test fails.\n- If the next test is running but is not inside an eval, `TestClock::leave_eval` panics with \"a test leaves only the eval it entered\", and the panic in wado's reader ends the run.\n- If the next test is inside an eval, its clock restarts early.\n\nThis also breaks the promise that a test is reported only once no program it started can still run. The new unit test for the caller-gone path checks only the runner side and never runs it against wado's `route`.\n\nPossible fixes: hold `device` across the whole evaluation, send `by_test: false` when the caller is gone, or have wado leave the clock it captured at `Eval` time.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "When a test returns while a program one of its workers evaluated is still running, the runner holds back the test's `Ran` until that program ends. wado's deadline (test timeout + RUN_GRACE) keeps running meanwhile, so wado stops the runner and every remaining test fails.",
+        "detail": "In `serve`, `programs.ended().await` takes the device write lock before `Ran` is sent, so it waits for every evaluation holding `_running`, including a worker's. A worker's evaluation is `by_test: false` and has `clock: None`, so neither side pauses the test's clock while it runs. On wado's side, `RemoteModule::run` waits `timeout + RUN_GRACE` (10 s) on that clock.\n\nExample: a test with a short timeout starts a worker whose `eval` program runs longer than timeout + 10 s on the device, then returns. Fuel bounds only wasm instructions, not device time. Under a plain `wado test` the evaluation ends with the worker's store. Under `--on`, `ask` hits `passed(clock, within)` and calls `wire.missed(\"the test\", …)`, which gives up the runner. Every remaining test then fails with \"the runner was stopped\". The test itself is reported as timed out, although it had returned within its timeout.\n\nThis contradicts the `RemoteEval.clock` comment and the spec, which say the runner is stopped only for a test that overruns its timeout or a program that runs past EVAL_WITHIN.",
+        "line": 0
+      },
+      {
+        "file": "wado-host/src/test_serve.rs",
+        "summary": "The runner's EVAL_WITHIN (300 s) deadline also counts time wado spends waiting for a CPU permit and compiling, which nothing bounds. A busy but healthy wado can make the runner exit and fail every remaining test.",
+        "detail": "`Programs::evaluate` starts `time::timeout(EVAL_WITHIN, asked)` when it sends `Eval`. During that time wado's `Programs::answer` calls `prepare_for(..., Budget::Runner)`, which does three things before wado's own EVAL_WITHIN timer starts:\n- resolves the dependencies (`Dependencies::of`);\n- waits, with no limit, on `permit_on(Budget::Runner)` from the shared CPU semaphore;\n- compiles for up to COMPILE_TIME_LIMIT (120 s).\n\nThe permit wait is unbounded under `-j1`, while other modules compile, while permits are held by abandoned compile threads, or when many workers evaluate at once. An evaluation does not jump ahead of that other work. So the runner's deadline can pass while wado is making progress. The runner then calls `end(\"wado test did not answer core:eval within 300s\")` and exits, and every remaining test fails.\n\nTo show it: run many workers, or use `-j1` alongside other module compiles, each evaluating a program that compiles slowly.",
+        "line": 0
+      },
+      {
+        "file": "wado-run-pjrt/src/main.rs",
+        "summary": "The PJRT runner names its device by the plugin file's size and modification time alone, so a cached core:eval outcome can be reused for a different physical device.",
+        "detail": "`serve` passes `file_identity(&path)`, the plugin's length and mtime, as `device`. With the runner binary's identity, that is all `EvalHost::key` hashes. It says nothing about the hardware or machine the plugin drives.\n\nThe same plugin file can drive another GPU model or device count, or be steered by its environment (for example CUDA_VISIBLE_DEVICES). A tarball copied with its mtimes kept gives two machines identical identities. In all these cases an outcome cached on one device is returned as `Prepared::Settled` on another, and the program never runs there.\n\nThe webgpu runner avoids this by putting the adapter list, with names and drivers, into its identity.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 12078,
+    "output_tokens": 1989,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
