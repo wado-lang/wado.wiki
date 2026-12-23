@@ -1,0 +1,313 @@
+{
+  "base": "482c1e5c6e42104c766851e2c79b74a1b4de397e",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": ".github/workflows/eddy.yml",
+        "summary": "The gate now starts a paid Eddy review on any CodeRabbit status beginning with \"Review skipped\" or \"Review paused\", including heads CodeRabbit was deliberately told not to review, and it starts one again on every push.",
+        "detail": "The old trigger matched only `Review rate limited`, where CodeRabbit wanted to review and could not. CodeRabbit also reports `Review skipped` when it is meant to stay out: a draft PR, an ignore keyword in the title or description (`@coderabbitai ignore`), a base branch excluded from auto review, or a push whose path filters leave nothing to review. It reports `Review paused` after `@coderabbitai pause`, or when it pauses on a burst of commits. The gate treats all of these like a rate limit and stands in the author as the requester, as long as the author has write access. It dedups only by head SHA (the `taken` step, `check_name=Eddy` on that commit), so every new head pushed while CodeRabbit is paused, or while the PR is a draft, starts its own review. That costs build time and API spend, may run a build job too, and posts another \"Started a review…\" comment. If the author later resumes CodeRabbit, the same head is reviewed twice. Nothing reports this as an error; the cost and noise grow with the number of pushes. Reproduce: open a draft PR as a writer, or comment `@coderabbitai pause`, then push three commits. CodeRabbit posts a `Review skipped`/`Review paused` status for each head, it passes the gate's `if:`, and three Eddy runs and three comments follow. Fix: match only the specific skip reasons that mean CodeRabbit could not review, such as the too-many-files limit, rather than every `Review skipped`/`Review paused` prefix.",
+        "line": 35
+      },
+      {
+        "file": ".github/workflows/eddy.yml",
+        "summary": "Re-running a status-triggered run posts the 'Started a review … since CodeRabbit did not review it' comment again.",
+        "detail": "The comment step checks only `github.event_name == 'status'`. A re-run keeps the original event, and a re-run with RERUNNER set skips the `taken` check. Re-running the workflow therefore posts the same automatic-start comment a second time. That comment says CodeRabbit's status caused the start, when a person actually asked again. Reproduce: re-run any Eddy run triggered by a CodeRabbit 'Review rate limited' status, and a duplicate comment appears on the pull request.",
+        "line": 179
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 2677,
+      "output_tokens": 840,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": ".github/workflows/eddy.yml",
+            "summary": "The gate now starts a paid Eddy review on any CodeRabbit status beginning with \"Review skipped\" or \"Review paused\". Those statuses also mark heads that CodeRabbit was deliberately told not to review, so Eddy starts reviews nobody wanted.",
+            "detail": "The old trigger matched only `Review rate limited`, where CodeRabbit wanted to review and could not. CodeRabbit also reports `Review skipped` when it is meant to stay out: a draft PR, an ignore keyword in the title or description, a base branch excluded from auto review, or a push that touches only ignored paths. It reports `Review paused` after `@coderabbitai pause`, or when it pauses on a burst of commits. The gate treats all of these like a rate limit and stands in the author as the requester. It dedups only by head SHA (`check_name=Eddy` on that commit), so every new head pushed while CodeRabbit is paused, or while the PR is a draft, starts its own review, costing build time and API spend, plus another \"Started a review…\" comment. If the author later resumes CodeRabbit, the same head is reviewed twice. To show it: open a draft PR, or comment `@coderabbitai pause`, by a user with write access, then push. Each push's `Review skipped`/`Review paused` status passes the `if:` on the gate and leads to a review and a comment. The fix is to match only the specific skip reasons that mean CodeRabbit could not review, such as the too-many-files limit, rather than every `Review skipped`/`Review paused` prefix.",
+            "line": 0
+          }
+        ],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/workflows/eddy.yml",
+              "offset": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5237
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/actions/setup/action.yml"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3451
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "build-wado:|target-handoff|prebuilt.ts build wado|prebuilt-wado",
+              "path": ".github",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 15588
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/actions/target-handoff/action.yml",
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1542
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 4813,
+          "cache_creation_input_tokens": 29951,
+          "cache_read_input_tokens": 60446,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001833,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 168,
+              "cache_creation_input_tokens": 15192,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.559276977,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 406,
+              "cache_creation_input_tokens": 3863,
+              "cache_read_input_tokens": 15192,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.607933698,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3195,
+              "cache_creation_input_tokens": 7144,
+              "cache_read_input_tokens": 19055,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.650742095,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1044,
+              "cache_creation_input_tokens": 3752,
+              "cache_read_input_tokens": 26199,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: .github/workflows/eddy.yml:165 , .github/workflows/eddy.yml:133 , .github/workflows/eddy.yml:204 , .github/workflows/eddy.yml:8 , .github/workflows/eddy.yml:102 , .github/workflows/eddy.yml:1 , .github/workflows/eddy.yml:43 , .github/workflows/eddy.yml:242 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": ".github/workflows/eddy.yml",
+            "summary": "The gate now starts a paid review on any status whose description begins with 'Review skipped' or 'Review paused', including cases where nobody wants a review and where the same pull request will trigger again on every push.",
+            "detail": "CodeRabbit sets 'Review skipped' when a pull request is a draft, when its path filters leave nothing to review, when auto-review is off for the base branch, or when the author opted out with `@coderabbitai ignore`. It sets 'Review paused' after someone pauses it on purpose. These are not failures of CodeRabbit, but the gate treats them like a rate limit. Every one of them starts an automatic Eddy review for the author, as long as the author has write access. The dedupe step (`taken`) works per head SHA, so each new push to a draft or paused pull request brings a new status and another full review, and a build job may run too. Every push also gets a new 'Started a review' comment. Reproduce: open a draft pull request as a writer and push three commits. CodeRabbit posts 'Review skipped' for each head, and three Eddy runs and three comments follow. This is not reported as an error; the cost and the noise grow with the number of pushes.",
+            "line": 0
+          },
+          {
+            "file": ".github/workflows/eddy.yml",
+            "summary": "Re-running a status-triggered run posts the 'Started a review … since CodeRabbit did not review it' comment again.",
+            "detail": "The comment step checks only `github.event_name == 'status'`. A re-run keeps the original event, and a re-run with RERUNNER set skips the `taken` check. Re-running the workflow therefore posts the same automatic-start comment a second time. That comment says CodeRabbit's status caused the start, when a person actually asked again. Reproduce: re-run any Eddy run triggered by a CodeRabbit 'Review rate limited' status, and a duplicate comment appears on the pull request.",
+            "line": 0
+          }
+        ],
+        "turns": 4,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/workflows/eddy.yml",
+              "offset": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 5237
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/actions/setup/action.yml"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3451
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": ".github/actions/target-handoff/*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 42
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "build-wado:",
+              "path": ".github/workflows/ci.yml",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1933
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/workflows/ci.yml",
+              "offset": 75,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3267
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": ".github/actions/target-handoff/action.yml"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6452
+          }
+        ],
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5137,
+          "cache_creation_input_tokens": 9277,
+          "cache_read_input_tokens": 69819,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001382,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 156,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 15192,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.799505346,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 484,
+              "cache_creation_input_tokens": 3851,
+              "cache_read_input_tokens": 15192,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.200605324,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 1349,
+              "cache_read_input_tokens": 19043,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.916026334,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4334,
+              "cache_creation_input_tokens": 4077,
+              "cache_read_input_tokens": 20392,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: .github/workflows/eddy.yml:165 , .github/workflows/eddy.yml:133 , .github/workflows/eddy.yml:204 , .github/workflows/eddy.yml:8 , .github/workflows/eddy.yml:102 , .github/workflows/eddy.yml:1 , .github/workflows/eddy.yml:43 , .github/workflows/eddy.yml:242 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": ".github/workflows/eddy.yml",
+        "summary": "The gate now starts a paid Eddy review on any CodeRabbit status beginning with \"Review skipped\" or \"Review paused\", including heads CodeRabbit was deliberately told not to review, and it starts one again on every push.",
+        "detail": "The old trigger matched only `Review rate limited`, where CodeRabbit wanted to review and could not. CodeRabbit also reports `Review skipped` when it is meant to stay out: a draft PR, an ignore keyword in the title or description (`@coderabbitai ignore`), a base branch excluded from auto review, or a push whose path filters leave nothing to review. It reports `Review paused` after `@coderabbitai pause`, or when it pauses on a burst of commits. The gate treats all of these like a rate limit and stands in the author as the requester, as long as the author has write access. It dedups only by head SHA (the `taken` step, `check_name=Eddy` on that commit), so every new head pushed while CodeRabbit is paused, or while the PR is a draft, starts its own review. That costs build time and API spend, may run a build job too, and posts another \"Started a review…\" comment. If the author later resumes CodeRabbit, the same head is reviewed twice. Nothing reports this as an error; the cost and noise grow with the number of pushes. Reproduce: open a draft PR as a writer, or comment `@coderabbitai pause`, then push three commits. CodeRabbit posts a `Review skipped`/`Review paused` status for each head, it passes the gate's `if:`, and three Eddy runs and three comments follow. Fix: match only the specific skip reasons that mean CodeRabbit could not review, such as the too-many-files limit, rather than every `Review skipped`/`Review paused` prefix.",
+        "line": 0
+      },
+      {
+        "file": ".github/workflows/eddy.yml",
+        "summary": "Re-running a status-triggered run posts the 'Started a review … since CodeRabbit did not review it' comment again.",
+        "detail": "The comment step checks only `github.event_name == 'status'`. A re-run keeps the original event, and a re-run with RERUNNER set skips the `taken` check. Re-running the workflow therefore posts the same automatic-start comment a second time. That comment says CodeRabbit's status caused the start, when a person actually asked again. Reproduce: re-run any Eddy run triggered by a CodeRabbit 'Review rate limited' status, and a duplicate comment appears on the pull request.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 5302,
+    "output_tokens": 776,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
