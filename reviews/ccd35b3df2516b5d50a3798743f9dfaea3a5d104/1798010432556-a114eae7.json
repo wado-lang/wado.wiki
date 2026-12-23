@@ -1,0 +1,729 @@
+{
+  "base": "a9b34c60aa4159524693dd45ed67fb4798e59552",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-run-webgpu/tests/compute.rs",
+        "summary": "The looser tolerance meant for `asin` and `acos` now covers every operation in the `elementwise` and `compiled elementwise` lines, so errors up to about 4.9e-4 in any of them now pass where they previously failed above 1e-4.",
+        "detail": "`cases::elementwise` concatenates about 30 unary and binary ops (exp, log, sqrt, add, divide, remainder, ceil/floor/round, …) into one tensor. `apart` reduces that tensor to a single worst-case deviation, and `loam_tolerance` matches only on the line prefix. Raising the bound for the whole line to `4096 * f32::EPSILON` (≈4.88e-4) applies the 4096-ULP budget to every op, though WGSL grants it only to asin, acos and atan2. The other ops have much tighter budgets: add, subtract, multiply, min/max, negate, ceil/floor/round and remainder must be exact or nearly so, and exp/log get only a few ULP. A WebGPU kernel regression that puts `Divide`, `Remainder` or `Exponential` 3e-4 off the CPU result now passes this test silently, where before the change it failed. To keep the other ops at 1e-4, the test should measure asin/acos separately (on their own line or slice) or apply the 4096-ULP bound only to those elements.",
+        "line": 389
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 2062,
+      "output_tokens": 479,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "wado-run-webgpu/tests/compute.rs",
+            "summary": "The looser tolerance meant for `asin` and `acos` now covers every operation in the `elementwise` and `compiled elementwise` lines, so errors up to about 4.9e-4 in any of them now pass. These lines previously failed above 1e-4.",
+            "detail": "`cases::elementwise` concatenates about 30 unary and binary ops (exp, log, sqrt, add, divide, remainder, ceil/floor/round, …) into one tensor. `apart` reduces that tensor to a single worst-case deviation, and `loam_tolerance` matches only the line prefix. Raising the bound to `4096 * f32::EPSILON` (≈4.88e-4) for the whole line therefore applies the 4096-ULP budget, which WGSL grants only to asin, acos and atan2, to ops whose own budget is much tighter. Add, subtract, multiply, min/max, negate, ceil/floor/round and remainder must be exact or nearly so, and exp/log get only a few ULP. A WebGPU kernel regression that puts, for example, `Divide`, `Remainder` or `Exponential` 3e-4 off the CPU result now passes this test silently, where before the change it failed. To keep the other ops at 1e-4, the test should either measure asin/acos separately (their own line or slice) or apply the 4096-ULP bound only to those elements.",
+            "line": 0
+          }
+        ],
+        "turns": 8,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/tests/compute.rs",
+              "offset": 340,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6236
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "elementwise",
+              "path": "package-loam/tests/conformance",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1568
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-loam/tests/conformance/webgpu_graph.wado",
+              "offset": 60,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4821
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn elementwise\\b|fn elementwise\\(|fn apart",
+              "path": "package-loam",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 21154
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn deviation",
+              "path": "package-loam",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3318
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "wasmtime|component_model_map|51\\.0|0\\.263|1\\.263|0\\.138",
+              "glob": "!**/Cargo.lock",
+              "output_mode": "content",
+              "head_limit": 80,
+              "-i": false
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 9663
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "CM_MAP|component_model_map",
+              "path": "vendor/wasmtime/crates",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 5,
+            "bytes": 116
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "map<",
+              "glob": "*.wit",
+              "output_mode": "files_with_matches",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 41
+          },
+          {
+            "name": "Run",
+            "input": {
+              "program": "node",
+              "args": [
+                "-e",
+                "const fs=require('fs'),path=require('path');const home=process.env.CARGO_HOME||path.join(require('os').homedir(),'.cargo');const reg=path.join(home,'registry','src');for(const d of fs.readdirSync(reg)){const p=path.join(reg,d,'wasmtime-52.0.1','src','config.rs');if(fs.existsSync(p)){const s=fs.readFileSync(p,'utf8').split('\\n');s.forEach((l,i)=>{if(/CM_MAP|component_model_map|fn wasm_features|default.*features/i.test(l))console.log(i+1,l)});}}const q=path.join(reg);for(const d of fs.readdirSync(reg)){const p=path.join(reg,d,'wasmparser-0.246.0');}"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n</stderr>\n<stdout>\n1031     pub fn wasm_features(&mut self, flag: WasmFeatures, enable: bool) -> &mut Self {\n1487     pub fn wasm_component_model_map(&mut self, enable: bool) -> &mut Self {\n1488         self.wasm_features(WasmFeatures::CM_MAP, enable);\n2585             | WasmFeatures::CM_MAP\n2658     /// as the default set of features Wasmtime has enabled, the currently\n2666     /// default features are added to this set, some of which are conditional\n2680         // Next add in all on-by-default features that Wasmtime has which are\n2739         features.set(WasmFeatures::CM_MAP, cfg!(feature = \"component-model\"));\n3626     /// valid and the default set of enabled WebAssembly features. If this\n</stdout>",
+            "turn": 7,
+            "bytes": 733
+          }
+        ],
+        "usage": {
+          "input_tokens": 18,
+          "output_tokens": 3046,
+          "cache_creation_input_tokens": 36793,
+          "cache_read_input_tokens": 177907,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001312,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 150,
+              "cache_creation_input_tokens": 12030,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.440433692,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 261,
+              "cache_creation_input_tokens": 2734,
+              "cache_read_input_tokens": 12030,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.188791181,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 319,
+              "cache_creation_input_tokens": 1003,
+              "cache_read_input_tokens": 14764,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.252380442,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 596,
+              "cache_creation_input_tokens": 12777,
+              "cache_read_input_tokens": 15767,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.835689136,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 6775,
+              "cache_read_input_tokens": 28544,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.481807459,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 374,
+              "cache_creation_input_tokens": 222,
+              "cache_read_input_tokens": 35319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.13822457,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 550,
+              "cache_creation_input_tokens": 401,
+              "cache_read_input_tokens": 35541,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.303433063,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 633,
+              "cache_creation_input_tokens": 851,
+              "cache_read_input_tokens": 35942,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: Cargo.toml:46 , Cargo.toml:10 , wado-dev-tools/src/wasm_tools.rs:25 fn component_embed, wado-run-webgpu/Cargo.toml:41 , wado-run-webgpu/Cargo.toml:8 , wado-host/src/engine.rs:36 fn enable_wasm_features, wado-compiler/lib/core/prelude/async.wado:271 global STREAM_CHUNK_BYTES, wado-run-webgpu/tests/compute.rs:373 const ELEMENTWISE_TOLERANCE, wado-run-webgpu/tests/compute.rs:388 fn loam_tolerance",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 19,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-run-webgpu/tests/compute.rs",
+              "offset": 340,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6236
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "elementwise",
+              "path": "package-loam/tests/conformance/webgpu_graph.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 574
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn elementwise|fn apart",
+              "path": "package-loam",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 20799
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn apart",
+              "path": "package-loam",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 7492
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn deviation",
+              "path": "package-loam",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3318
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-loam/tests/conformance/webgpu_graph.wado",
+              "offset": 105,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2433
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "component_model_map|STREAM_CHUNK|wasmtime 51|=51\\.0",
+              "output_mode": "content",
+              "glob": "!**/*.lock"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3151
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "map<",
+              "glob": "**/*.wit",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 41
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "wasmtime.*=? ?\"?=?5[01]\\.|0\\.263|1\\.263|cranelift.*0\\.138",
+              "glob": "**/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "wasmtime",
+              "glob": "**/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3610
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "component_model_map|COMPONENT_MODEL_MAP",
+              "path": "vendor/wasmtime/crates/wasmtime/src/config.rs",
+              "output_mode": "content",
+              "-C": 5
+            },
+            "is_error": true,
+            "output": null,
+            "turn": 10,
+            "bytes": 162
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "vendor/*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 14
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "map<",
+              "path": "package-cm-catalog/assets/cm-catalog.wit",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 555
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn enable_wasm_features|Config::new|wasm_component_model",
+              "glob": "**/*.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2824
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "id_map|id-map|Map<String, u32>.*wit",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 419
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/cm_component_import_catalog.wado",
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1900
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn |Engine|wado_host",
+              "path": "wado-compiler/tests/integration/cm_catalog.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 5747
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/cm_catalog.rs",
+              "offset": 655,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1616
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^name|\\[\\[test\\]\\]|path =",
+              "path": "wado-compiler/tests/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 445
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler-tests",
+                "--test",
+                "integration",
+                "cm_catalog_round_trip_o0"
+              ],
+              "timeout": 1500
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n   Compiling aho-corasick v1.1.5\n   Compiling regex-automata v0.4.19\n   Compiling wado-compiler-tests v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-compiler/tests)\n   Compiling regex v1.13.2\n   Compiling datatest-mini v0.4.0\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 06s\n     Running integration/main.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/dd4fc2a443a372f2/out/integration-dd4fc2a443a372f2)\n</stderr>\n<stdout>\n\nrunning 1 test\ntest cm_catalog::cm_catalog_round_trip_o0 ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 788 filtered out; finished in 1.77s\n\n</stdout>",
+            "turn": 18,
+            "bytes": 696
+          }
+        ],
+        "usage": {
+          "input_tokens": 40,
+          "output_tokens": 3974,
+          "cache_creation_input_tokens": 33824,
+          "cache_read_input_tokens": 612438,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001071,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 142,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 12030,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.596159325,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 2726,
+              "cache_read_input_tokens": 12030,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.695620486,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 374,
+              "cache_creation_input_tokens": 502,
+              "cache_read_input_tokens": 14756,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.417662955,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 222,
+              "cache_creation_input_tokens": 10610,
+              "cache_read_input_tokens": 15258,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.689877355,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 123,
+              "cache_creation_input_tokens": 3903,
+              "cache_read_input_tokens": 25868,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.102344403,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 411,
+              "cache_creation_input_tokens": 1653,
+              "cache_read_input_tokens": 29771,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.016848171,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 260,
+              "cache_creation_input_tokens": 1571,
+              "cache_read_input_tokens": 31424,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.044697247,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 200,
+              "cache_creation_input_tokens": 1925,
+              "cache_read_input_tokens": 32995,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.113915478,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 333,
+              "cache_creation_input_tokens": 227,
+              "cache_read_input_tokens": 34920,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.151144602,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 195,
+              "cache_creation_input_tokens": 2222,
+              "cache_read_input_tokens": 35147,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.923480682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 53,
+              "cache_creation_input_tokens": 280,
+              "cache_read_input_tokens": 37369,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.899020298,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 417,
+              "cache_creation_input_tokens": 61,
+              "cache_read_input_tokens": 37649,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.821990111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 152,
+              "cache_creation_input_tokens": 2004,
+              "cache_read_input_tokens": 37710,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 31.790218661,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 367,
+              "cache_read_input_tokens": 39714,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.693865912,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 1096,
+              "cache_read_input_tokens": 40081,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.793811448,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 113,
+              "cache_creation_input_tokens": 3034,
+              "cache_read_input_tokens": 41177,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.079958049,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 193,
+              "cache_creation_input_tokens": 736,
+              "cache_read_input_tokens": 44211,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.13254487,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 434,
+              "cache_read_input_tokens": 44947,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 108.464998083,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 63,
+              "cache_creation_input_tokens": 473,
+              "cache_read_input_tokens": 45381,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: Cargo.toml:46 , Cargo.toml:10 , wado-dev-tools/src/wasm_tools.rs:25 fn component_embed, wado-run-webgpu/Cargo.toml:41 , wado-run-webgpu/Cargo.toml:8 , wado-host/src/engine.rs:36 fn enable_wasm_features, wado-compiler/lib/core/prelude/async.wado:271 global STREAM_CHUNK_BYTES, wado-run-webgpu/tests/compute.rs:373 const ELEMENTWISE_TOLERANCE, wado-run-webgpu/tests/compute.rs:388 fn loam_tolerance",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-run-webgpu/tests/compute.rs",
+        "summary": "The looser tolerance meant for `asin` and `acos` now covers every operation in the `elementwise` and `compiled elementwise` lines, so errors up to about 4.9e-4 in any of them now pass where they previously failed above 1e-4.",
+        "detail": "`cases::elementwise` concatenates about 30 unary and binary ops (exp, log, sqrt, add, divide, remainder, ceil/floor/round, …) into one tensor. `apart` reduces that tensor to a single worst-case deviation, and `loam_tolerance` matches only on the line prefix. Raising the bound for the whole line to `4096 * f32::EPSILON` (≈4.88e-4) applies the 4096-ULP budget to every op, though WGSL grants it only to asin, acos and atan2. The other ops have much tighter budgets: add, subtract, multiply, min/max, negate, ceil/floor/round and remainder must be exact or nearly so, and exp/log get only a few ULP. A WebGPU kernel regression that puts `Divide`, `Remainder` or `Exponential` 3e-4 off the CPU result now passes this test silently, where before the change it failed. To keep the other ops at 1e-4, the test should measure asin/acos separately (on their own line or slice) or apply the 4096-ULP bound only to those elements.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 1719,
+    "output_tokens": 124,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
