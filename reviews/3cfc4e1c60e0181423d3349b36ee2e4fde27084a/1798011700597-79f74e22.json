@@ -1,0 +1,2857 @@
+{
+  "base": "a9b34c60aa4159524693dd45ed67fb4798e59552",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A marker nested under a list item with a tab ends the list and starts a new top-level list instead of nesting. The formatter therefore flattens the nesting and changes what the document means.",
+        "detail": "`parse_list` now compares sibling markers by tab-expanded `column`. Whether a following line belongs to the item still uses `line_indent`, `dedent` and `is_indent`, which count a tab as one column. So `\\t- b` under `- a` has indent 1, below `content_col` 2, and the item does not claim it. A lazy continuation is ruled out because a marker interrupts. The marker's column is 4, so it fails the sibling check `m.column < 4 || m.column == base_column`, and the list ends. `parse_blocks` then opens a fresh top-level list at `\\t- b`, and a following `- c` starts yet another list. CommonMark nests `b` in `a` and keeps `c` as a sibling. Probes: `format(\"- a\\n\\t- b\\n\")` returns `\"- a\\n\\n- b\\n\"`, and `format(\"- a\\n\\t- b\\n- c\\n\")` returns `\"- a\\n\\n- b\\n- c\\n\"`, while the same input with spaces keeps the nesting. A fence inside such a sub-item is read at the wrong nesting level, so a comment before it in the parent item no longer attaches to it. The new test only asserts `items.len() == 1`, so it does not catch this.",
+        "line": 794
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A fence indented by a tab is still read as a fenced code block, though CommonMark reads it as indented code. `wado test` still checks such a fence and a rename still edits it, which is the bug this change set out to fix.",
+        "detail": "`fence_marker`, `skip_indent`, `line_indent` and `is_code_fence_close` count a tab as one column, or skip up to three indent characters rather than columns. So `\\t```wado`, or ` \\t```wado`, opens a fence and is never treated as indented code. Under CommonMark a leading tab reaches column 4, which makes the line indented code that only shows a fence. Probes: `fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\")` returns 1 block where CommonMark has none, while four spaces gives 0. `- a\\n\\n\\t```wado…` behaves the same way. `wado test` then audits the sample, reporting for example that it names no file, and a rename rewrites it. `parse_list_marker` now expands tabs for marker columns, but the fence and indented-code checks still count a tab as one.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "When a tab follows a list marker (`-\\t` or `1.\\t`), the item keeps only its first line. The fence it opens comes back empty, and its closing fence opens a new untagged fence that swallows later `wado` blocks, so they go unchecked.",
+        "detail": "`parse_list_marker` counts the content column in characters, so `-\\t```wado` has content column 2. Each later `\\t…` line has `line_indent` 1, so the item does not claim it and its fence is empty. At top level, `\\t```` then opens an untagged fence that runs to the next fence or to the end of the document. Probe: `fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\")` gives block 0 with code \"\", and the last block has an empty tag, so the `g();` `wado` block is missed. `wado test` and rename skip it.",
+        "line": 757
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "After a blank line, a list item does not keep tab-indented content, because a tab counts as one column against the item's content column.",
+        "detail": "In `parse_list`, after blank lines the item ends when `line_indent(&lines[next]) < content_col`, and a tab counts as 1. So `- a\\n\\n\\tcontinued` ends the item, and `continued` becomes a top-level paragraph. Probe: `format(\"- a\\n\\n\\tcontinued\\n\")` gives `\"- a\\n\\ncontinued\\n\"`. CommonMark keeps the paragraph in the item. A fence written the same way is read as a top-level block.",
+        "line": 826
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "In the sibling check, a thematic break written with the list's bullet, such as `* * *`, is read as another list item instead of a break.",
+        "detail": "`parse_list` accepts any line `parse_list_marker` accepts as the next sibling, without checking `is_thematic_break` first as `parse_blocks` does. CommonMark gives thematic breaks precedence (examples 57 and 61). `parse_document(\"* Foo\\n* * *\\n* Bar\")` yields 1 child instead of 3. `format(\"* a\\n* * *\\n* b\\n\")` returns `\"- a\\n- - - \\n- b\\n\"`, which changes the meaning again on the next read. Any block after the break is also read as part of the list.",
+        "line": 795
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A bare marker with nothing after it (`-` at the end of the line) gets its content column right after the marker instead of one column further, so a line indented by a single space is pulled into the item.",
+        "detail": "In `parse_list_marker`, `p == len` makes the `p < len` guard fail, so `content_col = text = p`, which is 1 for `-`. Meanwhile `- ` with a trailing space gets `p + 1`, so the two spellings of an empty item behave differently. CommonMark gives both content column 2. So `-\\n foo` puts `foo` in the item (1 child instead of an empty list plus a paragraph), and `-\\n ```wado` is likewise read as inside the item. The blocks `wado test` and rename see can then differ from what CommonMark renders.",
+        "line": 757
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "Whitespace-only lines inside a list item are always kept as empty strings, so the indentation they carry past the content column is lost, including inside a fenced code block.",
+        "detail": "The blank-line branch of `parse_list` runs `inner.claim(\"\")` whatever the line's indentation, while top-level fences keep such lines (`dedent(line, 0)`). Probe: `\"- a\\n\\n  ```wado\\n  x\\n      \\n  y\\n  ```\\n\"` gives code `\"x\\n\\ny\\n\"` instead of keeping `\"    \"` on the middle line. `wado test` and rename's `quotes` check therefore compare text that differs from the document. `wado doc` also rewrites the whitespace-only lines of such a fence.",
+        "line": 830
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "An item holding only a task box (`- [ ]`) is treated as an item that starts blank, so indented content after the following blank line drops out of the list.",
+        "detail": "`starts_blank` checks `inner.lines[0]` after `strip_task_marker` has removed `[ ]`, so the line is empty and a blank line ends the item. In CommonMark, `- [ ]` is an item whose paragraph is `[ ]`, and `  text` after a blank line continues it. Probe: `format(\"- [ ]\\n\\n  text\\n\")` returns `\"- [ ] \\n\\ntext\\n\"`, so the text leaves the list and the line gains a trailing space.",
+        "line": 825
+      },
+      {
+        "file": "wado-cli/src/marl.rs",
+        "summary": "`fenced_blocks` panics the whole `wado test` run, or the language server's rename, whenever the Marl component traps, for example on a stack overflow from deeply nested Markdown.",
+        "detail": "`Marl::call` turns any trap into a panic, and `call` re-raises it with `resume_unwind`. `parse_blocks` and `parse_blockquote` recurse once per nesting level, so 3000 `> ` prefixes followed by a fence give `wasm trap: call stack exhausted`. The old Rust line scanner read such a file without trouble. One oversized or adversarial `.md` file now aborts `wado test` and rename instead of becoming a per-file finding, the way unreadable files already do.",
+        "line": 228
+      },
+      {
+        "file": "wado-cli/src/spec.rs",
+        "summary": "`fence_open` accepts an opening fence at any indentation, so a ``` line inside indented code opens a fence and hides the headings after it.",
+        "detail": "`fence_open` uses `trim_start()` with no limit on indentation, while CommonMark allows at most three spaces before an opening fence. A bundled spec document showing a fence inside indented code would make `Document::parse` treat everything up to a matching close as code. Its sections would be lost from `wado spec`, or the check that the document opens with its title would fail. The commit gives exactly this as its reason to drop trimmed-line fence matching elsewhere. Only the repository's own documents pass through here, so this is low severity.",
+        "line": 82
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 8751,
+      "output_tokens": 3092,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A thematic break written with the list's own bullet, such as `* * *` after a `*` item, is read as another list item and not as a break.",
+            "detail": "`parse_list` treats any line that `parse_list_marker` accepts as the next sibling. It never checks `is_thematic_break` first, as CommonMark requires (thematic breaks take precedence over list items) and as `parse_blocks` does. `* * *` and `- - -` pass the marker check: a bullet followed by a space. So `\"* a\\n* * *\\n\"` becomes a list with two items instead of a list followed by a ThematicBreak. A test of mine confirmed it: `children.get(1)` was not `Node::ThematicBreak`. The formatter then rewrites the break as a list item, and any block after it is read as part of the list.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A bare marker with nothing after it (`-` at the end of the line) gets its content column right after the marker instead of one column further, so the item claims lines indented by a single space.",
+            "detail": "In `parse_list_marker`, when the marker ends the line, `p == len`, so the `p < len` guard fails and `content_col = text = p`. The comment says an item that starts blank has its content one column out, and `- ` with a trailing space does get `p + 1`; only the bare `-` misses it. With `\"-\\n foo\\n\"`, the line ` foo` has indent 1, which is at least `content_col` 1, so it is claimed into the item. CommonMark makes it a paragraph after an empty list. A test of mine confirmed it: one child instead of two. Because of this, the blocks found by `wado test` and rename can differ from what CommonMark renders.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "Whitespace-only lines inside a list item are always kept as empty strings, so the indentation they carry past the content column is lost, including inside a fenced code block.",
+            "detail": "The new blank-line branch of `parse_list` runs `inner.claim(\"\")` for every blank line, whatever its indentation. Inside a fence nested in an item, a source line of six spaces (item content column 2) should leave `\"    \"` in the code, but `FencedCode.code` gets an empty line. A test of mine confirmed it: `\"- a\\n\\n  ```wado\\n  x\\n      \\n  y\\n  ```\\n\"` gave code `\"x\\n\\ny\\n\"`. `wado test` therefore compares a block that differs from the document, and a rename's `quotes` check reads different text, whenever a quoted line is only whitespace.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/spec.rs",
+            "summary": "`fence_open` also accepts a line indented four or more columns as a fence opener, though such a line is indented code.",
+            "detail": "`fence_open` calls `trim_start()` and never limits the indentation, so a ```` ``` ```` line inside indented code opens a fence. The scan then skips headings until some later line closes it. The commit gives exactly this as the reason to drop trimmed-line fence matching elsewhere. Here a bundled spec document with an indented-code example containing ```` ``` ```` would lose the sections after it, or fail the assertion that the document opens with its title. Low risk, because the bundled documents are the repository's own.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_fenced_code|fn parse_document|fn fence_marker|fn parse_blockquote",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 205
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 40,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 5378
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 475,
+              "limit": 290
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 9757
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "FencedBlock|code_offsets|fenced_blocks",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3028
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/markdown.rs",
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2101
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 8932
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 110,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 13291
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/spec.rs",
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 8211
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs",
+              "offset": 100,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2461
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/host/package_sources.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1947
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn lines\\b",
+              "path": "wado-compiler/lib",
+              "output_mode": "content",
+              "-A": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1512
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl Iterator for StrLinesIter",
+              "path": "wado-compiler/lib/core/prelude/string.wado",
+              "output_mode": "content",
+              "-A": 35
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1247
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "thematic|\\* \\* \\*",
+              "path": "package-marl",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 888
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/tests/fmt_parse_block_test.wado",
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2820
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { parse_document } from \"../src/fmt_parse_block.wado\";\nuse { Node } from \"../src/fmt_ast.wado\";\nuse { fenced_code_blocks } from \"../src/code_blocks.wado\";\n\nfn doc_children<S: AsStrSlice>(source: S) -> List<Node> {\n    return match parse_document(source) {\n        Node::Document(children) => children,\n        _ => panic(\"not a Document\"),\n    };\n}\n\ntest \"review star break\" {\n    let children = doc_children(\"* a\\n* * *\\n\");\n    println(`star: {children.len()}`);\n    assert children.get(1) matches { Some(Node::ThematicBreak) };\n}\n\ntest \"review dash alone\" {\n    let children = doc_children(\"-\\n foo\\n\");\n    println(`dash alone: {children.len()}`);\n    assert children.len() == 2;\n}\n\ntest \"review offsets in list\" {\n    let src = \"- a\\n\\n  ```wado\\n  x\\n\\n  y\\n  ```\\n\";\n    let blocks = fenced_code_blocks(src);\n    assert blocks.len() == 1;\n    let b = &blocks[0];\n    println(`code={b.code} offsets={b.code_offsets.len()}`);\n    for let o of &b.code_offsets {\n        println(`off {o}`);\n    }\n    assert b.code_offsets[0] == 17;\n}\n\ntest \"review crlf\" {\n    let src = \"```wado\\r\\nab\\r\\ncd\\r\\n```\\r\\n\";\n    let blocks = fenced_code_blocks(src);\n    let b = &blocks[0];\n    assert b.code_offsets[0] == 9;\n    assert b.code_offsets[1] == 13;\n}\n\ntest \"review blank in nested fence\" {\n    let src = \"- a\\n\\n  ```wado\\n  x\\n      \\n  y\\n  ```\\n\";\n    let blocks = fenced_code_blocks(src);\n    println(`ws code={blocks[0].code}`);\n    assert blocks[0].code == \"x\\n    \\ny\\n\";\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n[00:00:00.2145] ./package-marl/tests/zz_review_test.wado:14:5: error: unknown function 'println'\n[00:00:00.2159] ./package-marl/tests/zz_review_test.wado:20:5: error: unknown function 'println'\n[00:00:00.2161] ./package-marl/tests/zz_review_test.wado:29:5: error: unknown function 'println'\n[00:00:00.2163] ./package-marl/tests/zz_review_test.wado:31:9: error: unknown function 'println'\n[00:00:00.2165] ./package-marl/tests/zz_review_test.wado:47:5: error: unknown function 'println'\n</stderr>\n<stdout>\n[480ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado (compile failed): ./package-marl/tests/zz_review_test.wado:14:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:20:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:29:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:31:9: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:47:5: unknown function 'println'\n\ncompile: 0 ok, 1 failed  [cpu: 257ms]\ntest:    0 passed, 0 failed\nwall:    739ms\n\ncompile failures:\n    ./package-marl/tests/zz_review_test.wado\n        ./package-marl/tests/zz_review_test.wado:14:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:20:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:29:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:31:9: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:47:5: unknown function 'println'\n</stdout>",
+            "turn": 13,
+            "bytes": 1764
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { parse_document } from \"../src/fmt_parse_block.wado\";\nuse { Node } from \"../src/fmt_ast.wado\";\nuse { fenced_code_blocks } from \"../src/code_blocks.wado\";\n\nfn doc_children<S: AsStrSlice>(source: S) -> List<Node> {\n    return match parse_document(source) {\n        Node::Document(children) => children,\n        _ => panic(\"not a Document\"),\n    };\n}\n\ntest \"review star break\" {\n    let children = doc_children(\"* a\\n* * *\\n\");\n    assert children.get(1) matches { Some(Node::ThematicBreak) };\n}\n\ntest \"review dash alone\" {\n    let children = doc_children(\"-\\n foo\\n\");\n    assert children.len() == 2;\n}\n\ntest \"review offsets in list\" {\n    let src = \"- a\\n\\n  ```wado\\n  x\\n\\n  y\\n  ```\\n\";\n    let blocks = fenced_code_blocks(src);\n    assert blocks.len() == 1;\n    let b = &blocks[0];\n    assert b.code == \"x\\n\\ny\\n\";\n    assert b.code_offsets[0] == 17;\n    assert b.code_offsets[2] == 23;\n}\n\ntest \"review crlf\" {\n    let src = \"```wado\\r\\nab\\r\\ncd\\r\\n```\\r\\n\";\n    let blocks = fenced_code_blocks(src);\n    let b = &blocks[0];\n    assert b.code_offsets[0] == 9;\n    assert b.code_offsets[1] == 13;\n}\n\ntest \"review blank in nested fence\" {\n    let src = \"- a\\n\\n  ```wado\\n  x\\n      \\n  y\\n  ```\\n\";\n    let blocks = fenced_code_blocks(src);\n    assert blocks[0].code == \"x\\n    \\ny\\n\";\n}\n\ntest \"review list item then less indented fence\" {\n    let src = \"1. a\\n\\n   ```wado\\n   x\\n   ```\\n\";\n    let blocks = fenced_code_blocks(src);\n    assert blocks[0].code == \"x\\n\";\n    assert blocks[0].code_offsets[0] == 24;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n</stderr>\n<stdout>\n[482ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado :: review dash alone (41ms)\n  error while executing at wasm backtrace:\n    0:   0xc66e - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3f33 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x3369 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_1_review_dash_alone$cold0\n    3:   0x2a55 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_1_review_dash_alone: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_review_dash_alone at wado-lang:marl@0.0.56/tests/zz_review_test.wado:19\n    condition: children.len() == 2\n    children.len(): 1\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: review offsets in list (41ms)\n  error while executing at wasm backtrace:\n    0:   0xc66e - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3f33 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x33ba - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_2_review_offsets_in_list$cold0\n    3:   0x26f1 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_2_review_offsets_in_list\n    4:   0x2a69 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_2_review_offsets_in_list: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_2_review_offsets_in_list at wado-lang:marl@0.0.56/tests/zz_review_test.wado:29\n    condition: b.code_offsets[2] == 23\n    b.code_offsets[2]: 22\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: review star break (41ms)\n  error while executing at wasm backtrace:\n    0:   0xc66e - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3f33 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x3316 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_0_review_star_break$cold0\n    3:   0x2a25 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_0_review_star_break: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_review_star_break at wado-lang:marl@0.0.56/tests/zz_review_test.wado:14\n    condition: children.get(1) matches { Some(Node::ThematicBreak) }\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: review list item then less indented fence (0ms)\n  error while executing at wasm backtrace:\n    0:   0xc66e - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3f33 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x354f - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_5_review_list_item_then_less_indented_fence$cold0\n    3:   0x29a3 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_5_review_list_item_then_less_indented_fence\n    4:   0x2c13 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_5_review_list_item_then_less_indented_fence: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_5_review_list_item_then_less_indented_fence at wado-lang:marl@0.0.56/tests/zz_review_test.wado:50\n    condition: blocks[0].code_offsets[0] == 24\n    blocks[0].code_offsets[0]: 20\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: review blank in nested fence (0ms)\n  error while executing at wasm backtrace:\n    0:   0xc66e - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3f33 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2bff - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_4_review_blank_in_nested_fence: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_4_review_blank_in_nested_fence at wado-lang:marl@0.0.56/tests/zz_review_test.wado:43\n    condition: blocks[0].code == \"x\\n    \\ny\\n\"\n    blocks[0].code: \"x\\n\\ny\\n\"\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.66s]\nload:    1 ok, 0 failed  [cpu: 121ms]\ntest:    1 passed, 5 failed  [cpu: 166ms]\nwall:    2.31s\n\ntest failures:\n    ./package-marl/tests/zz_review_test.wado :: review blank in nested fence\n    ./package-marl/tests/zz_review_test.wado :: review dash alone\n    ./package-marl/tests/zz_review_test.wado :: review list item then less indented fence\n    ./package-marl/tests/zz_review_test.wado :: review offsets in list\n    ./package-marl/tests/zz_review_test.wado :: review star break\n</stdout>",
+            "turn": 14,
+            "bytes": 5095
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 13571,
+          "cache_creation_input_tokens": 58415,
+          "cache_read_input_tokens": 528536,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001495,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 99,
+              "cache_creation_input_tokens": 16301,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.332079227,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 418,
+              "cache_creation_input_tokens": 1490,
+              "cache_read_input_tokens": 16301,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.193585253,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 528,
+              "cache_read_input_tokens": 17791,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.163682889,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2750,
+              "cache_creation_input_tokens": 6548,
+              "cache_read_input_tokens": 18319,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.920002028,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 145,
+              "cache_creation_input_tokens": 4293,
+              "cache_read_input_tokens": 24867,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.716836134,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 416,
+              "cache_creation_input_tokens": 4587,
+              "cache_read_input_tokens": 29160,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.157956913,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1008,
+              "cache_creation_input_tokens": 5415,
+              "cache_read_input_tokens": 33747,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.047790992,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1841,
+              "cache_creation_input_tokens": 4235,
+              "cache_read_input_tokens": 39162,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.021543061,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1883,
+              "cache_creation_input_tokens": 3616,
+              "cache_read_input_tokens": 43397,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.488066451,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 148,
+              "cache_creation_input_tokens": 2595,
+              "cache_read_input_tokens": 47013,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.295363215,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 826,
+              "cache_creation_input_tokens": 586,
+              "cache_read_input_tokens": 49608,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.729304866,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 127,
+              "cache_creation_input_tokens": 1241,
+              "cache_read_input_tokens": 50194,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.705732686,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1264,
+              "cache_creation_input_tokens": 1264,
+              "cache_read_input_tokens": 51435,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 112.095513842,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1005,
+              "cache_creation_input_tokens": 2144,
+              "cache_read_input_tokens": 52699,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 122.082474938,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1426,
+              "cache_creation_input_tokens": 3572,
+              "cache_read_input_tokens": 54843,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-cli/src/marl.rs:64 , wado-cli/src/spec.rs:80 fn fence_open, package-marl/src/fmt_parse_block.wado:761 fn parse_list, wado-cli/src/marl.rs:109 fn fenced_blocks, wado-cli/src/marl.rs:176 impl Marl, wado-cli/src/spec.rs:103 fn matches_fence_close, wado-cli/src/spec.rs:66 struct FenceMarker, package-marl/src/code_blocks.wado:34 fn line_ends, wado-cli/src/marl.rs:129 struct FencedCode, wado-lsp/src/host/package_sources.rs:1 , package-marl/src/code_blocks.wado:47 fn code_offsets, wado-lsp/src/host/package_sources.rs:27 struct PackageHost, package-marl/src/toolchain.wado:1 , wado-cli/src/marl.rs:142 fn index",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A fence indented by a tab is still read as a fenced code block, though CommonMark reads it as indented code, so `wado test` checks it and a rename edits it.",
+            "detail": "`fence_marker` calls `skip_indent`, which skips up to three indent *characters*, not columns, so it skips a leading tab and then finds the backticks. A tab reaches column 4, so CommonMark reads `\\t```wado` as indented code. I ran it: `fenced_blocks(\"\\t```wado\\n\\tf();\\n\\t```\\n\")` returns a `wado` block with code `f();` at line 1. The same happens for `- a\\n\\n\\t```wado…`. The PR says it stops checking and editing a `wado` fence shown inside indented code, but with tab indentation that still happens. The same character-for-column mix-up affects `line_indent`, `dedent` and `content_col`.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A marker nested under a list item with a tab ends the list and starts a new top-level list instead of nesting, so the formatter rewrites the document's structure.",
+            "detail": "`parse_list` now compares sibling markers by tab-expanded `column`. Whether a following line belongs to the item, though, still uses `line_indent`, which counts characters: a tab is 1, below `content_col` 2. So `- a\\n\\t- b\\n` is neither claimed by item a nor a sibling (its column is 4), and the list breaks. `- b` then parses as a separate top-level list. I ran it: `format(\"- a\\n\\t- b\\n\")` returns `\"- a\\n\\n- b\\n\"`. CommonMark nests b inside a, so `wado doc` formatting flattens the nesting. Fenced code that is tab-indented under an item is likewise taken out of the item.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "In the sibling check, a thematic break such as `* * *` is taken as a new list item, so the formatter prints a different document.",
+            "detail": "When `parse_list` looks for the next item, it calls `parse_list_marker` on the line without checking `is_thematic_break` first. `parse_blocks` does check it before trying a list. So `* a\\n* * *\\n* b\\n` reads the middle line as a sibling item holding a nested list. I ran it: `format` returns `\"- a\\n- - - \\n- b\\n\"`. CommonMark (example 61) reads two lists separated by a thematic break, and the formatted `- - - ` is itself a thematic break, so the output's meaning changes again on the next read.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "An item whose marker line has nothing after it gets a content column of marker width rather than marker width + 1, so an underindented next line is pulled into the item.",
+            "detail": "In `parse_list_marker`, when `p == len` (e.g. a line holding only `-`), `content_col = text = p`, which is 1 for `-`. A marker followed by trailing spaces gets `p + 1` instead. So `-\\n foo` (one space) puts `foo` inside the item, while CommonMark needs 2 columns and ends the list, leaving a paragraph. A fence written like `-\\n ```wado` is likewise read as inside the item. The two spellings of an empty item behave differently.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/spec.rs",
+            "summary": "`fence_open` accepts an opening fence at any indentation, so a ``` line inside indented code opens a fence and hides the headings after it.",
+            "detail": "`fence_open` uses `trim_start()` and puts no limit on indentation. CommonMark allows at most three spaces before an opening fence; with four or more the line is indented code. A bundled spec document that shows a fence inside indented code (four spaces) would make `Document::parse` treat everything up to a matching close as code. Headings in that range would then be lost from `wado spec`'s sections. Only the repository's own documents pass through here, so this is low severity.",
+            "line": 0
+          }
+        ],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fenced_blocks|code_offsets",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 844
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_fenced_code|fn parse_document|fn fence_marker|\\.lines\\(\\)",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4266
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn lines\\(|struct Lines|impl.*Lines",
+              "path": "wado-compiler/lib/core",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 9820
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_blockquote|fn strip_quote|fn quote_content",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1422
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn skip_indent|fn skip_blanks|fn is_indent|fn interrupts_paragraph",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1848
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 890,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3692
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/spec.rs",
+              "offset": 1,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 8211
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "code_offsets|FenceReader|fenced_blocks",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 9245
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn strip_blockquote_marker",
+              "path": "package-marl/src",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1374
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/marl.rs",
+              "offset": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3172
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-cli/src/marl_probe.rs",
+              "content": "#[cfg(test)]\nmod tests {\n    use crate::marl::{fenced_blocks, format};\n\n    #[test]\n    fn probe() {\n        let mut out = String::new();\n        for t in [\n            \"\\t```wado\\n\\tf();\\n\\t```\\n\",\n            \"- a\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\",\n            \"-\\n ```wado\\n f();\\n ```\\n\",\n            \"1. a\\n\\n   ```wado\\n   f();\\n   ```\\n\",\n            \"> ```wado\\n> f();\\n> ```\\n\",\n        ] {\n            out.push_str(&format!(\"{t:?} => {:?}\\n\", fenced_blocks(t)));\n        }\n        for t in [\n            \"- a\\n\\t- b\\n\",\n            \"* a\\n* * *\\n* b\\n\",\n            \"- a\\n\\n  b\\n\\n- c\\n\",\n            \"-\\n  foo\\n\",\n            \"-\\n\\n  foo\\n\",\n            \"- a\\n - b\\n  - c\\n   - d\\n\",\n            \"1. a\\n\\n\\n   b\\n\",\n        ] {\n            out.push_str(&format!(\"{t:?} => {:?}\\n\", format(t)));\n        }\n        panic!(\"{out}\");\n    }\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 32
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^mod |^pub mod ",
+              "path": "wado-cli/src/main.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "mod marl;",
+              "path": "wado-cli/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 33
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/lib.rs",
+              "offset": 38,
+              "limit": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 184
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/lib.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1736
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-cli/src/lib.rs",
+              "content": "#![allow(\n    clippy::ref_option,\n    clippy::missing_panics_doc,\n    clippy::struct_excessive_bools,\n    clippy::too_many_lines,\n    clippy::needless_pass_by_value\n)]\n\npub mod args;\npub mod build;\npub mod build_dep;\npub mod cache;\npub mod check;\npub mod clean;\npub mod compile;\npub mod compiler_host;\npub mod coverage_report;\npub mod dep_component;\npub mod discover;\npub mod doc;\npub mod dump;\npub mod edit;\npub mod eval_host;\npub mod exe;\npub mod external;\npub mod fetch;\nmod fingerprint;\npub mod format;\npub mod fuel_report;\npub mod git;\npub mod graph_access;\npub mod host_memory;\npub mod init;\nmod input_cache;\npub mod kiln_provider;\npub mod kiln_wit;\npub mod knobs;\npub mod lean;\npub mod lsp;\npub mod manifest;\nmod markdown_examples;\nmod marl;\nmod marl_probe;\npub mod metadata_embed;\npub mod new;\npub mod oci;\npub mod publish;\npub mod query;\npub mod query_adapter;\npub mod registry;\npub mod remote;\nmod rss;\npub mod run;\npub mod run_cache;\npub mod runtime;\nmod search;\npub mod serve;\npub mod spec;\npub mod syntax;\npub mod test;\nmod test_cache;\nmod test_report;\nmod test_runner;\npub mod tool;\npub mod update;\npub mod wit;\npub mod workspace;\n\npub use compiler_host::FilesystemCompilerHost;\n\npub use wado_compiler::parallel::STACK_SIZE as COMPILER_STACK_SIZE;\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 25
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^name",
+              "path": "wado-cli/Cargo.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 57
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-cli",
+                "--lib",
+                "marl_probe"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\n   Compiling wado-cli v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-cli)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 08s\n     Running unittests src/lib.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-cli/d45a5c54620cd634/out/wado_cli-d45a5c54620cd634)\nerror: test failed, to rerun pass `-p wado-cli --lib`\n</stderr>\n<stdout>\n\nrunning 1 test\ntest marl_probe::tests::probe ... FAILED\n\nfailures:\n\n---- marl_probe::tests::probe stdout ----\n\nthread 'marl_probe::tests::probe' (11554) panicked at wado-cli/src/marl_probe.rs:28:9:\n\"\\t```wado\\n\\tf();\\n\\t```\\n\" => [FencedBlock { lang: \"wado\", line: 1, code: \"f();\\n\", code_offsets: [10], comment_before: None }]\n\"- a\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\" => [FencedBlock { lang: \"wado\", line: 3, code: \"f();\\n\", code_offsets: [15], comment_before: None }]\n\"-\\n ```wado\\n f();\\n ```\\n\" => [FencedBlock { lang: \"wado\", line: 2, code: \"f();\\n\", code_offsets: [12], comment_before: None }]\n\"1. a\\n\\n   ```wado\\n   f();\\n   ```\\n\" => [FencedBlock { lang: \"wado\", line: 3, code: \"f();\\n\", code_offsets: [20], comment_before: None }]\n\"> ```wado\\n> f();\\n> ```\\n\" => [FencedBlock { lang: \"wado\", line: 1, code: \"f();\\n\", code_offsets: [12], comment_before: None }]\n\"- a\\n\\t- b\\n\" => \"- a\\n\\n- b\\n\"\n\"* a\\n* * *\\n* b\\n\" => \"- a\\n- - - \\n- b\\n\"\n\"- a\\n\\n  b\\n\\n- c\\n\" => \"- a\\n\\n  b\\n\\n- c\\n\"\n\"-\\n  foo\\n\" => \"- foo\\n\"\n\"-\\n\\n  foo\\n\" => \"- \\n\\nfoo\\n\"\n\"- a\\n - b\\n  - c\\n   - d\\n\" => \"- a\\n- b\\n- c\\n- d\\n\"\n\"1. a\\n\\n\\n   b\\n\" => \"1. a\\n\\n   b\\n\"\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    marl_probe::tests::probe\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 349 filtered out; finished in 4.65s\n\n</stdout>",
+            "turn": 15,
+            "bytes": 1789
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-cli/src/lib.rs",
+              "content": "#![allow(\n    clippy::ref_option,\n    clippy::missing_panics_doc,\n    clippy::struct_excessive_bools,\n    clippy::too_many_lines,\n    clippy::needless_pass_by_value\n)]\n\npub mod args;\npub mod build;\npub mod build_dep;\npub mod cache;\npub mod check;\npub mod clean;\npub mod compile;\npub mod compiler_host;\npub mod coverage_report;\npub mod dep_component;\npub mod discover;\npub mod doc;\npub mod dump;\npub mod edit;\npub mod eval_host;\npub mod exe;\npub mod external;\npub mod fetch;\nmod fingerprint;\npub mod format;\npub mod fuel_report;\npub mod git;\npub mod graph_access;\npub mod host_memory;\npub mod init;\nmod input_cache;\npub mod kiln_provider;\npub mod kiln_wit;\npub mod knobs;\npub mod lean;\npub mod lsp;\npub mod manifest;\nmod markdown_examples;\nmod marl;\npub mod metadata_embed;\npub mod new;\npub mod oci;\npub mod publish;\npub mod query;\npub mod query_adapter;\npub mod registry;\npub mod remote;\nmod rss;\npub mod run;\npub mod run_cache;\npub mod runtime;\nmod search;\npub mod serve;\npub mod spec;\npub mod syntax;\npub mod test;\nmod test_cache;\nmod test_report;\nmod test_runner;\npub mod tool;\npub mod update;\npub mod wit;\npub mod workspace;\n\npub use compiler_host::FilesystemCompilerHost;\n\npub use wado_compiler::parallel::STACK_SIZE as COMPILER_STACK_SIZE;\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 25
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-cli/src/marl_probe.rs",
+              "content": ""
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 32
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 13398,
+          "cache_creation_input_tokens": 46697,
+          "cache_read_input_tokens": 604158,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001394,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1441,
+              "cache_creation_input_tokens": 11752,
+              "cache_read_input_tokens": 4507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.346378303,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 614,
+              "cache_creation_input_tokens": 3319,
+              "cache_read_input_tokens": 16259,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.774875764,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 511,
+              "cache_creation_input_tokens": 2426,
+              "cache_read_input_tokens": 19578,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.777370748,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 426,
+              "cache_creation_input_tokens": 5028,
+              "cache_read_input_tokens": 22004,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.264076307,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2100,
+              "cache_creation_input_tokens": 1064,
+              "cache_read_input_tokens": 27032,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.627838134,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 984,
+              "cache_creation_input_tokens": 4456,
+              "cache_read_input_tokens": 28096,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.229712476,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 396,
+              "cache_creation_input_tokens": 4211,
+              "cache_read_input_tokens": 32552,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.644251467,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1179,
+              "cache_creation_input_tokens": 4827,
+              "cache_read_input_tokens": 36763,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.629838435,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 884,
+              "cache_creation_input_tokens": 1852,
+              "cache_read_input_tokens": 41590,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.766046119,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 845,
+              "cache_creation_input_tokens": 2203,
+              "cache_read_input_tokens": 43442,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.981536485,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 924,
+              "cache_read_input_tokens": 45645,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 94.560871571,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 131,
+              "cache_read_input_tokens": 46569,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.951203719,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 114,
+              "cache_creation_input_tokens": 202,
+              "cache_read_input_tokens": 46700,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 97.697585438,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 823,
+              "cache_creation_input_tokens": 962,
+              "cache_read_input_tokens": 46902,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 103.837581203,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 96,
+              "cache_creation_input_tokens": 928,
+              "cache_read_input_tokens": 47864,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 178.274533579,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1250,
+              "cache_creation_input_tokens": 1071,
+              "cache_read_input_tokens": 48792,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 188.947435069,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1527,
+              "cache_creation_input_tokens": 1341,
+              "cache_read_input_tokens": 49863,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-cli/src/marl.rs:64 , wado-cli/src/spec.rs:80 fn fence_open, package-marl/src/fmt_parse_block.wado:761 fn parse_list, wado-cli/src/marl.rs:109 fn fenced_blocks, wado-cli/src/marl.rs:176 impl Marl, wado-cli/src/spec.rs:103 fn matches_fence_close, wado-cli/src/spec.rs:66 struct FenceMarker, package-marl/src/code_blocks.wado:34 fn line_ends, wado-cli/src/marl.rs:129 struct FencedCode, wado-lsp/src/host/package_sources.rs:1 , wado-cli/src/marl.rs:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A fence indented by a tab is still read as a fenced block, although CommonMark reads it as indented code. So `wado test` still checks such a fence and a rename still edits it, which is the bug this change set out to fix.",
+            "detail": "`fence_marker` and `skip_indent` count a tab as one column. The indented-code test `line_indent(line) >= 4` also counts characters, and it runs after the fence check. So `\\t```wado` at the top level has an indent of 1 and opens a fence. In CommonMark a tab reaches column 4, which makes the line indented code that only shows a fence. I confirmed this with a test: `fenced_code_blocks(\"Intro\\n\\n\\t```wado\\n\\tfn f() {}\\n\\t```\\n\")` returns 1 block. The same text indented with four spaces returns 0. As a result, a `wado` sample a document shows inside tab-indented code is held to the file it names by `wado test`, and a rename rewrites it. `parse_list_marker` now expands tabs for `column`, but the fence and indented-code checks were left counting a tab as one column.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A tab-indented nested list marker now splits the list in two instead of nesting under its item, so the formatter changes what the document means.",
+            "detail": "For `- a\\n\\t- b\\n- c`, `line_indent` (a tab counts 1) is below `content_col` 2, so the item does not claim `\\t- b`. The new `column` (a tab counts 4) then makes it no sibling, and the outer list stops. `parse_blocks` then opens a fresh top-level list at `\\t- b`. I confirmed that `parse_document` gives 2 top-level children. CommonMark gives one list in which `b` is nested in `a` and `c` is a sibling. Formatting such a README therefore unnests `b` and splits one list into two. The change's own test only asserts `items.len() == 1` for the first list, so it does not catch this.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "The sibling check in `parse_list` accepts a thematic-break line such as `* * *` as a new list item, so `* Foo\\n* * *\\n* Bar` is parsed as one list.",
+            "detail": "Inside the item loop, any line `parse_list_marker` accepts whose column is below 4 becomes a sibling. Nothing first checks `is_thematic_break`, which CommonMark gives precedence (spec example 57: list, hr, list). I confirmed that `parse_document(\"* Foo\\n* * *\\n* Bar\")` yields 1 child instead of 3. The formatter then prints the rule as a nested list item, which changes the rendered document.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A marker with nothing after it (`-` at the end of the line) gets `content_col` equal to the line length, one column short of CommonMark's. A following line indented by one space is then wrongly taken into the item.",
+            "detail": "When `p == len`, the condition `p < len && ...` is false, so `content_col = text = p` (1 for `-`). CommonMark sets the content of an item that starts blank at the marker width plus one (2). So for `-\\n foo`, Marl claims ` foo` as the item's content (`line_indent` 1 >= 1). I confirmed that `parse_document` gives 1 child. CommonMark gives an empty list followed by a paragraph. The same off-by-one moves which lines, fences included, belong to an item that starts blank.",
+            "line": 0
+          }
+        ],
+        "turns": 15,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.column|content_col|parse_list_marker",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1283
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 200,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3386
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 759,
+              "limit": 170
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7224
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/marl.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 15922
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_fenced_code",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1647
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_document",
+              "path": "package-marl/src",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 2397
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_blockquote|fn take_lazy|fn claim",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2953
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn strip_blockquote_marker|fn is_code_fence_close|fn fence_marker",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2558
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\\\t- |\\\\t\\*|tab",
+              "path": "package-marl",
+              "output_mode": "content",
+              "-i": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 15834
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/tests/fmt_parse_block_test.wado",
+              "offset": 100,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 5143
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "package_sources::install|PackageHost \\{|fenced_blocks",
+              "output_mode": "content",
+              "glob": "*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2131
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 160,
+              "limit": 250
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 10997
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 8932
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/toolchain.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 293
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn skip_indent",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 432
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\nuse { parse_document } from \"../src/fmt_parse_block.wado\";\nuse { Node } from \"../src/fmt_ast.wado\";\n\ntest \"tab indented fence\" {\n    let blocks = fenced_code_blocks(\"Intro\\n\\n\\t```wado\\n\\tfn f() {}\\n\\t```\\n\");\n    println(`tab blocks: {blocks.len()}`);\n    let b2 = fenced_code_blocks(\"Intro\\n\\n    ```wado\\n    fn f() {}\\n    ```\\n\");\n    println(`space blocks: {b2.len()}`);\n}\n\ntest \"thematic break in list\" {\n    let Node::Document(children) = parse_document(\"* Foo\\n* * *\\n* Bar\") else {\n        unreachable();\n    };\n    println(`children: {children.len()}`);\n    for let c of &children {\n        match c {\n            Node::List(l) => println(`list {l.items.len()}`),\n            Node::ThematicBreak => println(\"hr\"),\n            _ => println(\"other\"),\n        }\n    }\n}\n\ntest \"empty item content\" {\n    let Node::Document(children) = parse_document(\"-\\n foo\") else {\n        unreachable();\n    };\n    println(`empty: {children.len()}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n   Compiling wado-cli v0.0.56 (/home/runner/work/wado/wado/scratchpad/eddy-tree/wado-cli)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 44s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n[00:00:00.2135] ./package-marl/tests/zz_review_test.wado:7:5: error: unknown function 'println'\n[00:00:00.2136] ./package-marl/tests/zz_review_test.wado:9:5: error: unknown function 'println'\n[00:00:00.2136] ./package-marl/tests/zz_review_test.wado:16:5: error: unknown function 'println'\n[00:00:00.2138] ./package-marl/tests/zz_review_test.wado:19:30: error: unknown function 'println'\n[00:00:00.2138] ./package-marl/tests/zz_review_test.wado:20:36: error: unknown function 'println'\n[00:00:00.2138] ./package-marl/tests/zz_review_test.wado:21:18: error: unknown function 'println'\n[00:00:00.2139] ./package-marl/tests/zz_review_test.wado:30:5: error: unknown function 'println'\n</stderr>\n<stdout>\n[457ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado (compile failed): ./package-marl/tests/zz_review_test.wado:7:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:9:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:16:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:19:30: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:20:36: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:21:18: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:30:5: unknown function 'println'\n\ncompile: 0 ok, 1 failed  [cpu: 255ms]\ntest:    0 passed, 0 failed\nwall:    714ms\n\ncompile failures:\n    ./package-marl/tests/zz_review_test.wado\n        ./package-marl/tests/zz_review_test.wado:7:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:9:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:16:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:19:30: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:20:36: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:21:18: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:30:5: unknown function 'println'\n</stdout>",
+            "turn": 13,
+            "bytes": 2364
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\nuse { parse_document } from \"../src/fmt_parse_block.wado\";\nuse { Node } from \"../src/fmt_ast.wado\";\n\ntest \"tab indented fence is indented code\" {\n    let blocks = fenced_code_blocks(\"Intro\\n\\n\\t```wado\\n\\tfn f() {}\\n\\t```\\n\");\n    assert blocks.len() == 0;\n}\n\ntest \"space indented fence is indented code\" {\n    let b2 = fenced_code_blocks(\"Intro\\n\\n    ```wado\\n    fn f() {}\\n    ```\\n\");\n    assert b2.len() == 0;\n}\n\ntest \"thematic break in list\" {\n    let Node::Document(children) = parse_document(\"* Foo\\n* * *\\n* Bar\") else {\n        unreachable();\n    };\n    assert children.len() == 3;\n}\n\ntest \"empty item content\" {\n    let Node::Document(children) = parse_document(\"-\\n foo\") else {\n        unreachable();\n    };\n    assert children.len() == 2;\n}\n\ntest \"tab nested\" {\n    let Node::Document(children) = parse_document(\"- a\\n\\t- b\\n- c\") else {\n        unreachable();\n    };\n    assert children.len() == 1;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n</stderr>\n<stdout>\n[491ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado :: thematic break in list (4ms)\n  error while executing at wasm backtrace:\n    0:   0xb8f9 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3483 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2b7d - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_2_thematic_break_in_list$cold0\n    3:   0x22f8 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_2_thematic_break_in_list: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_2_thematic_break_in_list at wado-lang:marl@0.0.56/tests/zz_review_test.wado:19\n    condition: children.len() == 3\n    children.len(): 1\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: tab indented fence is indented code (4ms)\n  error while executing at wasm backtrace:\n    0:   0xb8f9 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3483 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2ad7 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_0_tab_indented_fence_is_indented_code$cold0\n    3:   0x2278 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_0_tab_indented_fence_is_indented_code: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_tab_indented_fence_is_indented_code at wado-lang:marl@0.0.56/tests/zz_review_test.wado:7\n    condition: blocks.len() == 0\n    blocks.len(): 1\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: empty item content (4ms)\n  error while executing at wasm backtrace:\n    0:   0xb8f9 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3483 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2bd0 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_3_empty_item_content$cold0\n    3:   0x2345 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_3_empty_item_content: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_empty_item_content at wado-lang:marl@0.0.56/tests/zz_review_test.wado:26\n    condition: children.len() == 2\n    children.len(): 1\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: tab nested (0ms)\n  error while executing at wasm backtrace:\n    0:   0xb8f9 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x3483 - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2c23 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_4_tab_nested$cold0\n    3:   0x2392 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_4_tab_nested: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_4_tab_nested at wado-lang:marl@0.0.56/tests/zz_review_test.wado:33\n    condition: children.len() == 1\n    children.len(): 2\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.61s]\nload:    1 ok, 0 failed  [cpu: 109ms]\ntest:    1 passed, 4 failed  [cpu: 16ms]\nwall:    2.21s\n\ntest failures:\n    ./package-marl/tests/zz_review_test.wado :: empty item content\n    ./package-marl/tests/zz_review_test.wado :: tab indented fence is indented code\n    ./package-marl/tests/zz_review_test.wado :: tab nested\n    ./package-marl/tests/zz_review_test.wado :: thematic break in list\n</stdout>",
+            "turn": 14,
+            "bytes": 3911
+          }
+        ],
+        "usage": {
+          "input_tokens": 32,
+          "output_tokens": 13645,
+          "cache_creation_input_tokens": 62471,
+          "cache_read_input_tokens": 575638,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001504,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 713,
+              "cache_creation_input_tokens": 11629,
+              "cache_read_input_tokens": 4507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.959567519,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 1226,
+              "cache_read_input_tokens": 16136,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.154340302,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1753,
+              "cache_creation_input_tokens": 4334,
+              "cache_read_input_tokens": 17362,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.670997793,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 895,
+              "cache_creation_input_tokens": 9130,
+              "cache_read_input_tokens": 21696,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.592956243,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 238,
+              "cache_creation_input_tokens": 2028,
+              "cache_read_input_tokens": 30826,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.134881731,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 499,
+              "cache_creation_input_tokens": 1543,
+              "cache_read_input_tokens": 32854,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.161994626,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1230,
+              "cache_creation_input_tokens": 1580,
+              "cache_read_input_tokens": 34397,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.462351257,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 8491,
+              "cache_read_input_tokens": 35977,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 58.083274923,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1032,
+              "cache_creation_input_tokens": 2078,
+              "cache_read_input_tokens": 44468,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.764919663,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 170,
+              "cache_creation_input_tokens": 2104,
+              "cache_read_input_tokens": 46546,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 70.750791557,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1021,
+              "cache_creation_input_tokens": 7953,
+              "cache_read_input_tokens": 48650,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.928338262,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2772,
+              "cache_creation_input_tokens": 2570,
+              "cache_read_input_tokens": 56603,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 107.823254375,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 968,
+              "cache_creation_input_tokens": 2987,
+              "cache_read_input_tokens": 59173,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 221.266567984,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 688,
+              "cache_creation_input_tokens": 2123,
+              "cache_read_input_tokens": 62160,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 229.544507247,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1339,
+              "cache_creation_input_tokens": 2695,
+              "cache_read_input_tokens": 64283,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: package-marl/src/fmt_parse_block.wado:717 fn parse_list_marker, package-marl/src/code_blocks.wado:58 fn collect, wado-cli/src/marl.rs:146 fn call, wado-lsp/src/markdown.rs:1 , wado-cli/src/marl.rs:169 struct Marl, wado-lsp/src/host/package_sources.rs:37 fn install, wado-lsp/src/rename/markdown.rs:115 fn carry_into_markdown, wado-lsp/src/server/rename.rs:69 fn rename, package-marl/src/code_blocks.wado:7 struct FencedCode, package-marl/src/code_blocks.wado:23 fn fenced_code_blocks, wado-lsp/src/host/package_sources.rs:43 fn installed, package-marl/src/fmt_parse_block.wado:708 struct ListMarker, package-wado/tools/spec_examples.wado:59 fn wado_blocks, wado-cli/src/marl.rs:167 static MARL, wado-lsp/src/host/package_sources.rs:35 static HOST",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "When a tab follows a list marker (`-\\t` or `1.\\t`), the item keeps only its first line. The fence it opens comes back empty, and its closing fence then opens a new untagged fence that swallows the `wado` blocks after it, so they go unchecked.",
+            "detail": "`parse_list_marker` counts the content column in characters: for `-\\t```wado` it is 2. Each later line `\\t…` has `line_indent` 1, which is less than 2, so the item does not claim it. The fence inside the item is therefore empty (code \"\"). Back at top level, `\\tf();` becomes a paragraph and `\\t```` opens a new untagged fence that runs to the next fence line or to the end of the document. In CommonMark the tab reaches column 4, so the content column is 4 and all three lines belong to the item. I ran `fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\")`: block 0 has code \"\" and the last block has tag \"\", so the `g();` `wado` block is never seen. `1.\\t```wado\\n\\tf();\\n\\t```\\n` gives 2 blocks instead of 1. So `wado test` reports no finding for a following `wado` block that quotes nothing, and a rename leaves that block unedited.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A fence in tab-indented code is still read as a fenced block, so `wado test` checks it and a rename edits it. This is the bug the PR says it fixes, now only for tabs.",
+            "detail": "`fence_marker` and `line_indent` use `skip_indent` and `is_indent`, which count a tab as one column. So `\\t```wado` (and ` \\t```wado`) has indent 1 or 2 and opens a fence. In CommonMark the tab reaches column 4, which makes the line indented code. I ran `fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\")` and got 1 block, where CommonMark has none. `\" \\t```wado\\n    f();\\n \\t```\\n\"` also gives 1. A `wado` sample shown inside a tab-indented code block is therefore checked against the files it names (README findings such as \"names no file\"), and rename edits it. The PR now counts tabs to the next multiple of four for marker columns, but not for fences or indented code.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "Content columns are counted in characters while marker columns expand tabs, so a list nested with tabs under a marker is split off as a separate list.",
+            "detail": "Since this change, `ListMarker.column` expands tabs, but `content_col`, `line_indent` and `dedent` still count each tab as one character. Take `- a\\n\\t- b`. The second line has `line_indent` 1, which is less than `content_col` 2, so the item does not claim it. A lazy continuation is ruled out because a marker interrupts. Its column is 4, which is neither < 4 nor `base_column` 0, so it is no sibling either, and the list ends. `\\t- b` is then parsed at top level as a new list. In CommonMark it is a child of `a`. The formatter, which uses the same parser, therefore turns nesting into sibling lists. A fence placed in the nested item is found at the wrong nesting level, so a preceding comment in the parent item no longer attaches to it.",
+            "line": 0
+          }
+        ],
+        "turns": 16,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fenced_blocks|PackageHost|fn installed",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 4818
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/marl.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 15922
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/host/package_sources.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1947
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn is_indent|fn parse_list|fn column|tab|fn item_content|fn strip_container|fn marker",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1900
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 690,
+              "limit": 290
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 11825
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 100,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 13362
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "package_sources|PackageHost",
+              "path": "wado-lsp",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 911
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-lsp/src/{main.rs,bin/**,lib.rs}"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 49
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/bin/wado-lsp.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 211
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/server/rename.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 11093
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 36,
+              "limit": 250
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 10086
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn fence_marker|fn skip_indent|fn parse_indented_code|fn is_blockquote|fn strip_blockquote_marker",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3380
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs",
+              "offset": 40,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 5541
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn install_dev_stdlib",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1795
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/tests/code_blocks_test.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 5079
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\n\ntest \"tab after marker\" {\n    let blocks = fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\");\n    println(`tab-after-marker: n={blocks.len()}`);\n    for let b of blocks {\n        println(`  tag={b.tag} line={b.line} code={b.code}|`);\n    }\n}\n\ntest \"tab indented code is not a fence\" {\n    let blocks = fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\");\n    println(`tab-indented: n={blocks.len()}`);\n}\n\ntest \"tab nested fence\" {\n    let blocks = fenced_code_blocks(\"- a\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\");\n    println(`tab-nested: n={blocks.len()}`);\n    for let b of blocks {\n        println(`  tag={b.tag} line={b.line} code={b.code}| off={b.code_offsets.len()}`);\n    }\n}\n\ntest \"ordered tab\" {\n    let blocks = fenced_code_blocks(\"1.\\t```wado\\n\\tf();\\n\\t```\\n\");\n    println(`ordered-tab: n={blocks.len()}`);\n    for let b of blocks {\n        println(`  tag={b.tag} line={b.line} code={b.code}|`);\n    }\n}\n\ntest \"fence opener with tab\" {\n    let blocks = fenced_code_blocks(\" \\t```wado\\n    f();\\n \\t```\\n\");\n    println(`opener-tab: n={blocks.len()}`);\n    for let b of blocks {\n        println(`  tag={b.tag} code={b.code}|`);\n    }\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n[00:00:00.2172] ./package-marl/tests/zz_review_test.wado:5:5: error: unknown function 'println'\n[00:00:00.2174] ./package-marl/tests/zz_review_test.wado:7:9: error: unknown function 'println'\n[00:00:00.2174] ./package-marl/tests/zz_review_test.wado:13:5: error: unknown function 'println'\n[00:00:00.2174] ./package-marl/tests/zz_review_test.wado:18:5: error: unknown function 'println'\n[00:00:00.2176] ./package-marl/tests/zz_review_test.wado:20:9: error: unknown function 'println'\n[00:00:00.2176] ./package-marl/tests/zz_review_test.wado:26:5: error: unknown function 'println'\n[00:00:00.2177] ./package-marl/tests/zz_review_test.wado:28:9: error: unknown function 'println'\n[00:00:00.2177] ./package-marl/tests/zz_review_test.wado:34:5: error: unknown function 'println'\n[00:00:00.2178] ./package-marl/tests/zz_review_test.wado:36:9: error: unknown function 'println'\n</stderr>\n<stdout>\n[470ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado (compile failed): ./package-marl/tests/zz_review_test.wado:5:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:7:9: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:13:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:18:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:20:9: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:26:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:28:9: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:34:5: unknown function 'println'\n./package-marl/tests/zz_review_test.wado:36:9: unknown function 'println'\n\ncompile: 0 ok, 1 failed  [cpu: 262ms]\ntest:    0 passed, 0 failed\nwall:    734ms\n\ncompile failures:\n    ./package-marl/tests/zz_review_test.wado\n        ./package-marl/tests/zz_review_test.wado:5:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:7:9: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:13:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:18:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:20:9: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:26:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:28:9: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:34:5: unknown function 'println'\n        ./package-marl/tests/zz_review_test.wado:36:9: unknown function 'println'\n</stdout>",
+            "turn": 14,
+            "bytes": 2770
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_review_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\n\ntest \"tab after marker count\" {\n    let blocks = fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\");\n    assert blocks.len() == 2;\n}\n\ntest \"tab after marker code\" {\n    let blocks = fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\");\n    assert blocks[0].code == \"f();\\n\";\n}\n\ntest \"tab after marker last is wado\" {\n    let blocks = fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\");\n    assert blocks[blocks.len() - 1].tag == \"wado\";\n}\n\ntest \"tab indented code is not a fence\" {\n    let blocks = fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\");\n    assert blocks.len() == 0;\n}\n\ntest \"tab nested fence\" {\n    let blocks = fenced_code_blocks(\"- a\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\");\n    assert blocks.len() == 1;\n    assert blocks[0].code == \"f();\\n\";\n}\n\ntest \"ordered tab\" {\n    let blocks = fenced_code_blocks(\"1.\\t```wado\\n\\tf();\\n\\t```\\n\");\n    assert blocks.len() == 1;\n    assert blocks[0].code == \"f();\\n\";\n}\n\ntest \"fence opener with space tab\" {\n    let blocks = fenced_code_blocks(\" \\t```wado\\n    f();\\n \\t```\\n\");\n    assert blocks.len() == 0;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 44
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_review_test.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_review_test.wado`\n</stderr>\n<stdout>\n[498ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_review_test.wado :: tab after marker last is wado (4ms)\n  error while executing at wasm backtrace:\n    0:   0xc050 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x39bc - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2613 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_2_tab_after_marker_last_is_wado: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_2_tab_after_marker_last_is_wado at wado-lang:marl@0.0.56/tests/zz_review_test.wado:15\n    condition: blocks[blocks.len() - 1].tag == \"wado\"\n    blocks[blocks.len() - 1].tag: \"\"\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: tab indented code is not a fence (4ms)\n  error while executing at wasm backtrace:\n    0:   0xc050 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x39bc - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x2fa9 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_3_tab_indented_code_is_not_a_fence$cold0\n    3:   0x2646 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_3_tab_indented_code_is_not_a_fence: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_tab_indented_code_is_not_a_fence at wado-lang:marl@0.0.56/tests/zz_review_test.wado:20\n    condition: blocks.len() == 0\n    blocks.len(): 1\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: tab after marker code (4ms)\n  error while executing at wasm backtrace:\n    0:   0xc050 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x39bc - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x254f - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_1_tab_after_marker_code: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_tab_after_marker_code at wado-lang:marl@0.0.56/tests/zz_review_test.wado:10\n    condition: blocks[0].code == \"f();\\n\"\n    blocks[0].code: \"\"\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: ordered tab (0ms)\n  error while executing at wasm backtrace:\n    0:   0xc050 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x39bc - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x304f - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_5_ordered_tab$cold0\n    3:   0x274f - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_5_ordered_tab: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_5_ordered_tab at wado-lang:marl@0.0.56/tests/zz_review_test.wado:31\n    condition: blocks.len() == 1\n    blocks.len(): 2\n    \nnot ok  ./package-marl/tests/zz_review_test.wado :: fence opener with space tab (0ms)\n  error while executing at wasm backtrace:\n    0:   0xc050 - ./package-marl/tests/zz_review_test.wado!core:rt/panic$cold0\n    1:   0x39bc - ./package-marl/tests/zz_review_test.wado!core:rt/panic\n    2:   0x30a2 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$test_6_fence_opener_with_space_tab$cold0\n    3:   0x2811 - ./package-marl/tests/zz_review_test.wado!wado-lang:marl@0.0.56/tests/zz_review_test.wado/$cm_export__$test_6_fence_opener_with_space_tab: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_6_fence_opener_with_space_tab at wado-lang:marl@0.0.56/tests/zz_review_test.wado:37\n    condition: blocks.len() == 0\n    blocks.len(): 1\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.73s]\nload:    1 ok, 0 failed  [cpu: 114ms]\ntest:    2 passed, 5 failed  [cpu: 17ms]\nwall:    2.35s\n\ntest failures:\n    ./package-marl/tests/zz_review_test.wado :: fence opener with space tab\n    ./package-marl/tests/zz_review_test.wado :: ordered tab\n    ./package-marl/tests/zz_review_test.wado :: tab after marker code\n    ./package-marl/tests/zz_review_test.wado :: tab after marker last is wado\n    ./package-marl/tests/zz_review_test.wado :: tab indented code is not a fence\n</stdout>",
+            "turn": 15,
+            "bytes": 4591
+          }
+        ],
+        "usage": {
+          "input_tokens": 34,
+          "output_tokens": 12804,
+          "cache_creation_input_tokens": 63436,
+          "cache_read_input_tokens": 625515,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001057,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 347,
+              "cache_creation_input_tokens": 10624,
+              "cache_read_input_tokens": 4507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 4.232625452,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 122,
+              "cache_creation_input_tokens": 2716,
+              "cache_read_input_tokens": 15131,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.786163358,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 186,
+              "cache_creation_input_tokens": 7568,
+              "cache_read_input_tokens": 17847,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.156924397,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 713,
+              "cache_creation_input_tokens": 1575,
+              "cache_read_input_tokens": 25415,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.966226424,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 1537,
+              "cache_read_input_tokens": 26990,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.572817764,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2656,
+              "cache_creation_input_tokens": 4727,
+              "cache_read_input_tokens": 28527,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.62646855,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 462,
+              "cache_creation_input_tokens": 7595,
+              "cache_read_input_tokens": 33254,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.127205448,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 128,
+              "cache_creation_input_tokens": 981,
+              "cache_read_input_tokens": 40849,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 49.846645856,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 373,
+              "cache_creation_input_tokens": 4592,
+              "cache_read_input_tokens": 41830,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.853864358,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 387,
+              "cache_creation_input_tokens": 4453,
+              "cache_read_input_tokens": 46422,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.879622239,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 325,
+              "cache_creation_input_tokens": 1900,
+              "cache_read_input_tokens": 50875,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.33635161,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3140,
+              "cache_creation_input_tokens": 2522,
+              "cache_read_input_tokens": 52775,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.325776029,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 165,
+              "cache_creation_input_tokens": 4126,
+              "cache_read_input_tokens": 55297,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 94.67942381,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1291,
+              "cache_creation_input_tokens": 2456,
+              "cache_read_input_tokens": 59423,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 106.493310577,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1097,
+              "cache_creation_input_tokens": 2615,
+              "cache_read_input_tokens": 61879,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 118.223762295,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1303,
+              "cache_creation_input_tokens": 3449,
+              "cache_read_input_tokens": 64494,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-lsp/src/server/dispatch.rs:149 fn dispatch, wado-cli/src/lsp.rs:111 fn run, package-marl/src/fmt_parse_block.wado:480 fn parse_fenced_code, wado-cli/src/lsp.rs:1 , wado-cli/src/markdown_examples.rs:1 , package-wado/tools/spec_examples.wado:457 fn why_of, package-marl/tests/code_blocks_test.wado:32 test \"a comment spans lines, and reaches only the next fence\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "Marl un-nests a list nested under its parent with a tab. The tab counts as one column of indentation when the parser decides which lines belong to the item, but as four when it records the marker's column.",
+            "detail": "`line_indent`/`is_indent` count a tab as one column, so `\\t- b` under `- a` (content column 2) has indent 1 and the item does not claim it. `parse_list_marker` now gives that marker column 4, so the sibling check (`m.column < 4 || m.column == base_column`) fails too, and the line starts a separate top-level list. CommonMark expands the tab to four columns and nests `b` under `a`. Probe run: `format(\"- a\\n\\t- b\\n\")` returns `\"- a\\n\\n- b\\n\"` where `\"- a\\n  - b\\n\"` is expected. Formatting therefore flattens a nested list and changes what the document means. Any fenced block inside such a sub-item is read as standing outside the list.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "After a blank line, a list item does not keep tab-indented content: a tab counts as one column against the item's content column.",
+            "detail": "In `parse_list`, a run of blank lines ends the item when `line_indent(&lines[next]) < content_col`. `line_indent` counts `\\t` as 1, so `- a\\n\\n\\tcontinued` ends the item (1 < 2) and `continued` becomes a top-level paragraph. Under CommonMark the tab reaches column 4 and the paragraph stays in the item. Probe run: `format(\"- a\\n\\n\\tcontinued\\n\")` gives `\"- a\\n\\ncontinued\\n\"`. A fence written the same way (`- a\\n\\n\\t```wado …`) is likewise read as a top-level block, not part of the item. The commit's new rule that an item's content starts where its text does is applied with the wrong column count whenever tabs indent the content.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "An item holding only a task box (`- [ ]`) is treated as an item that starts blank, so the indented content after the following blank line drops out of the list.",
+            "detail": "`starts_blank` checks `inner.lines[0]` after `strip_task_marker` has removed `[ ]`. That line is then empty, so a blank line ends the item at once. In CommonMark, `- [ ]` is an item whose paragraph is `[ ]`, not an empty item, and `  text` after a blank line continues it. Probe run: `format(\"- [ ]\\n\\n  text\\n\")` returns `\"- [ ] \\n\\ntext\\n\"`. The text leaves the list and gains a trailing space, so formatting changes the document's structure. A related case: a bare `-` gets content column 1 (`p < len` is false) while `- ` gets 2, so the two behave differently. CommonMark gives both content column 2.",
+            "line": 0
+          }
+        ],
+        "turns": 19,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 225,
+              "limit": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2956
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-cli/src/marl*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 21
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/marl.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 15922
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "FenceReader|struct FencedBlock|code_offsets|fn quotations|fn quotes",
+              "path": "wado-lsp/src/markdown.rs",
+              "output_mode": "content",
+              "-C": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2600
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "FenceReader|fenced_blocks|carry_into_markdown",
+              "output_mode": "content",
+              "glob": "!**/rename/markdown.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1244
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\\\t|tab",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2358
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 540,
+              "limit": 440
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 16436
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn parse_document|fn parse_fenced|fence_indent|\\.lines\\(\\)|CodeBlock \\{|line:",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 4058
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 100,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 6476
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 478,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1021
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 50,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2042
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 8932
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fenced_blocks",
+              "path": "wado-lsp/src/host",
+              "output_mode": "content",
+              "-C": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1430
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fence|```",
+              "path": "wado-cli/src/spec.rs",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3439
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-wado/tools/spec_examples.wado",
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 9197
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/tests/code_blocks_test.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 5079
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "PackageHost \\{",
+              "output_mode": "content",
+              "-A": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1138
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn install_dev_stdlib",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 4009
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/toolchain.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 293
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/zz_probe_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\nuse { format } from \"../src/format.wado\";\n\ntest \"p1 tab nested list\" {\n    let out = format(\"- a\\n\\t- b\\n\");\n    assert out == \"- a\\n  - b\\n\";\n}\n\ntest \"p2 tab continuation\" {\n    let out = format(\"- a\\n\\n\\tcontinued\\n\");\n    assert out == \"- a\\n\\n  continued\\n\";\n}\n\ntest \"p3 empty item then content\" {\n    let out = format(\"-\\n  foo\\n- b\\n\");\n    assert out == \"- foo\\n- b\\n\";\n}\n\ntest \"p4 task empty\" {\n    let out = format(\"- [ ]\\n\\n  text\\n\");\n    assert out == \"- [ ]\\n\\n  text\\n\";\n}\n\ntest \"p5 fence tab in item\" {\n    let source = \"- a\\n\\n\\t```wado\\n\\tx\\n\\t```\\n\";\n    let blocks = fenced_code_blocks(source);\n    assert blocks.len() == 1;\n    assert blocks[0].code == \"x\\n\";\n}\n\ntest \"p6 ordered sibling at column 4\" {\n    let out = format(\"- a\\n- b\\n    - c\\n\");\n    assert out == \"- a\\n- b\\n  - c\\n\";\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 43
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/zz_probe_test.wado"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/zz_probe_test.wado`\n</stderr>\n<stdout>\n[474ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/zz_probe_test.wado :: p4 task empty (5ms)\n  error while executing at wasm backtrace:\n    0:   0xe929 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic$cold0\n    1:   0x4834 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic\n    2:   0x337a - ./package-marl/tests/zz_probe_test.wado!wado-lang:marl@0.0.56/tests/zz_probe_test.wado/$cm_export__$test_3_p4_task_empty: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_3_p4_task_empty at wado-lang:marl@0.0.56/tests/zz_probe_test.wado:21\n    condition: out == \"- [ ]\\n\\n  text\\n\"\n    out: \"- [ ] \\n\\ntext\\n\"\n    \nnot ok  ./package-marl/tests/zz_probe_test.wado :: p1 tab nested list (5ms)\n  error while executing at wasm backtrace:\n    0:   0xe929 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic$cold0\n    1:   0x4834 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic\n    2:   0x31d0 - ./package-marl/tests/zz_probe_test.wado!wado-lang:marl@0.0.56/tests/zz_probe_test.wado/$cm_export__$test_0_p1_tab_nested_list: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_p1_tab_nested_list at wado-lang:marl@0.0.56/tests/zz_probe_test.wado:6\n    condition: out == \"- a\\n  - b\\n\"\n    out: \"- a\\n\\n- b\\n\"\n    \nnot ok  ./package-marl/tests/zz_probe_test.wado :: p2 tab continuation (5ms)\n  error while executing at wasm backtrace:\n    0:   0xe929 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic$cold0\n    1:   0x4834 - ./package-marl/tests/zz_probe_test.wado!core:rt/panic\n    2:   0x325e - ./package-marl/tests/zz_probe_test.wado!wado-lang:marl@0.0.56/tests/zz_probe_test.wado/$cm_export__$test_1_p2_tab_continuation: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_1_p2_tab_continuation at wado-lang:marl@0.0.56/tests/zz_probe_test.wado:11\n    condition: out == \"- a\\n\\n  continued\\n\"\n    out: \"- a\\n\\ncontinued\\n\"\n    \n\ncompile: 1 ok, 0 failed  [cpu: 1.86s]\nload:    1 ok, 0 failed  [cpu: 163ms]\ntest:    3 passed, 3 failed  [cpu: 20ms]\nwall:    2.50s\n\ntest failures:\n    ./package-marl/tests/zz_probe_test.wado :: p1 tab nested list\n    ./package-marl/tests/zz_probe_test.wado :: p2 tab continuation\n    ./package-marl/tests/zz_probe_test.wado :: p4 task empty\n</stdout>",
+            "turn": 18,
+            "bytes": 2573
+          }
+        ],
+        "usage": {
+          "input_tokens": 40,
+          "output_tokens": 15770,
+          "cache_creation_input_tokens": 66308,
+          "cache_read_input_tokens": 781238,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001364,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 245,
+              "cache_creation_input_tokens": 11477,
+              "cache_read_input_tokens": 4507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.932035704,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 344,
+              "cache_creation_input_tokens": 1504,
+              "cache_read_input_tokens": 15984,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.639441168,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1023,
+              "cache_creation_input_tokens": 8086,
+              "cache_read_input_tokens": 17488,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.306974984,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 143,
+              "cache_creation_input_tokens": 1674,
+              "cache_read_input_tokens": 25574,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.262290133,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 527,
+              "cache_creation_input_tokens": 1532,
+              "cache_read_input_tokens": 27248,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.544210032,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 170,
+              "cache_creation_input_tokens": 1569,
+              "cache_read_input_tokens": 28780,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 26.72814357,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 568,
+              "cache_creation_input_tokens": 6693,
+              "cache_read_input_tokens": 30349,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.377514779,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 2468,
+              "cache_read_input_tokens": 37042,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.697638968,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 595,
+              "cache_creation_input_tokens": 3283,
+              "cache_read_input_tokens": 39510,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.763928153,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 684,
+              "cache_creation_input_tokens": 1442,
+              "cache_read_input_tokens": 42793,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.316704093,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 464,
+              "cache_creation_input_tokens": 4290,
+              "cache_read_input_tokens": 44235,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.277683772,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 780,
+              "cache_creation_input_tokens": 1163,
+              "cache_read_input_tokens": 48525,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.176417265,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 166,
+              "cache_creation_input_tokens": 2230,
+              "cache_read_input_tokens": 49688,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.287178882,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3074,
+              "cache_creation_input_tokens": 3838,
+              "cache_read_input_tokens": 51918,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 93.798322978,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2721,
+              "cache_creation_input_tokens": 5365,
+              "cache_read_input_tokens": 55756,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 122.898086426,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1468,
+              "cache_creation_input_tokens": 3270,
+              "cache_read_input_tokens": 61121,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 136.970011326,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 227,
+              "cache_creation_input_tokens": 3602,
+              "cache_read_input_tokens": 64391,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 139.993182275,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1061,
+              "cache_creation_input_tokens": 343,
+              "cache_read_input_tokens": 67993,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 152.132533965,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1295,
+              "cache_creation_input_tokens": 2479,
+              "cache_read_input_tokens": 68336,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-lsp/src/rename/markdown.rs:145 fn carry, package-wado/tools/spec_examples.wado:334 fn report, wado-cli/src/edit.rs:1 , wado-cli/src/edit.rs:285 fn rename, wado-cli/src/spec.rs:1 , wado-lsp/src/rename/markdown.rs:1 , wado-lsp/src/rename/markdown.rs:166 fn block_edits, wado-lsp/src/rename/markdown.rs:288 fn line_spans, wado-lsp/src/server/rename.rs:1 , wado-lsp/src/rename/markdown.rs:350 fn fenced_blocks, package-marl/tests/code_blocks_test.wado:39 test \"a longer fence holds a shorter one\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "Tab-indented sub-lists break up the list: `- a\\n\\t- b\\n- c` is formatted as `- a\\n\\n- b\\n- c`, so the nesting is lost and the meaning changes.",
+            "detail": "`parse_list_marker` now treats a tab as reaching the next multiple of four, so the marker of `\\t- b` sits at column 4. `line_indent`, `dedent` and `is_indent` still count a tab as one column, so the line falls short of item `a`'s content column (2) and is never claimed as nested content. The new rule `m.column < 4 || m.column == base_column` also refuses it as a sibling, so the list ends. `parse_blocks` then reads `\\t- b` as a new top-level list (`line_indent` is 1), and `- c` starts a third one. CommonMark nests `b` inside `a`. I ran `format(\"- a\\n\\t- b\\n- c\\n\")` and got `\"- a\\n\\n- b\\n- c\\n\"`: `b` loses its nesting and the list becomes loose. The same input with four spaces formats to `\"- a\\n  - b\\n- c\\n\"`. The new test only checks `list.items.len() == 1` and does not check where `b` ends up.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "A `wado` fence inside tab-indented code is still read as a fenced block, so `wado test` checks it and a rename edits it, which is the bug this change set out to fix.",
+            "detail": "`line_indent`, `skip_indent`, `fence_marker` and `is_code_fence_close` count a tab as one column. A line such as `\\t```wado` after a blank line is therefore never indented code (it needs 4 by `line_indent`), and `fence_marker` accepts it as a fence. Under CommonMark a leading tab reaches column 4, so the block is indented code that only displays a fence. I ran `fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tx\\n\\t```\\n\")` and it returns one block. `wado test` audits that block: in a README it reports a missing `source`, or it requires the quoted file to hold it verbatim. A rename edits it. The commit says indented `wado` fences are no longer checked or edited, but that only holds for space indentation.",
+            "line": 0
+          },
+          {
+            "file": "wado-cli/src/marl.rs",
+            "summary": "`fenced_blocks` panics the whole `wado test` run, or the language server's rename, whenever the Marl component traps, for example on a stack overflow from deeply nested Markdown.",
+            "detail": "`Marl::call` turns any trap into `panic!(\"the bundled Marl failed in ...\")`, and `call` re-raises it with `resume_unwind`. `parse_blocks` and `parse_blockquote` recurse once per nesting level. I ran `fenced_code_blocks` on a document of 3000 `> ` prefixes followed by a fence and got `wasm trap: call stack exhausted`. Before this change the Rust line scanner read such a file without trouble. Now one oversized or adversarial `.md` file in a package aborts `wado test` with a panic instead of a finding, and makes a rename through `wado-lsp` (wired to `marl::fenced_blocks` in lsp.rs and edit.rs) panic. A failure of the reader should become a per-file finding or notice, the way unreadable files already do.",
+            "line": 0
+          },
+          {
+            "file": "package-marl/src/fmt_parse_block.wado",
+            "summary": "Whitespace-only lines inside a list item's fence lose all their whitespace, not just the item's indentation.",
+            "detail": "In `parse_list`, a blank line inside an item becomes `inner.claim(\"\")` whatever spaces it holds. For a fence in an item with content column 2, a source line of 5 spaces should keep 3 spaces under CommonMark, but Marl makes it an empty line in the code. Top-level fences keep such a line (`dedent(line, 0)`). The quote check matches blank to blank, so `wado test` and rename hide the difference. It shows in the formatter: running `wado doc` on such a fence rewrites the code's whitespace-only lines.",
+            "line": 0
+          }
+        ],
+        "turns": 14,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/marl.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 15922
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/code_blocks.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3716
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn |\\\\t|tab",
+              "path": "package-marl/src/fmt_parse_block.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6024
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 170,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4144
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 475,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 3593
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 660,
+              "limit": 320
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 12697
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 36,
+              "limit": 135
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4968
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/src/fmt_parse_block.wado",
+              "offset": 1170,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 973
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fenced_blocks|FenceReader|code_offsets",
+              "glob": "*.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2720
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-lsp/src/rename/markdown.rs",
+              "offset": 110,
+              "limit": 280
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 12444
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn install_dev_stdlib",
+              "path": "wado-lsp/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 2271
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/markdown_examples.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 8932
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "package-marl/tests/code_blocks_test.wado",
+              "limit": 22
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1018
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^(use|export fn|internal fn)",
+              "path": "package-marl/src/lib.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn format|^use",
+              "path": "package-marl/src/format.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 154
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/probe_review_test.wado",
+              "content": "use { fenced_code_blocks } from \"../src/code_blocks.wado\";\nuse { format } from \"../src/format.wado\";\n\ntest \"probe tab nested list\" {\n    let once = format(\"- a\\n\\t- b\\n- c\\n\");\n    println(`ONCE<{once}>`);\n    let twice = format(once);\n    println(`TWICE<{twice}>`);\n    let sp = format(\"- a\\n    - b\\n- c\\n\");\n    println(`SPACES<{sp}>`);\n    assert once == sp;\n}\n\ntest \"probe tab indented code\" {\n    let blocks = fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tx\\n\\t```\\n\");\n    println(`TABCODE {blocks.len()}`);\n    assert blocks.is_empty();\n}\n\ntest \"probe deep nesting\" {\n    let mut s = String::new();\n    for let i of 0..<3000 {\n        s.push_str(\"> \");\n    }\n    s.push_str(\"```wado\\nx\\n```\\n\");\n    let blocks = fenced_code_blocks(s);\n    println(`DEEP {blocks.len()}`);\n}\n\ntest \"probe deep list nesting\" {\n    let mut s = String::new();\n    for let i of 0..<2000 {\n        for let j of 0..<i {\n            s.push_str(\"  \");\n        }\n        s.push_str(\"- a\\n\");\n    }\n    s.push_str(\"```wado\\nx\\n```\\n\");\n    let blocks = fenced_code_blocks(s);\n    println(`DEEPLIST {blocks.len()}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 47
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/probe_review_test.wado"
+              ],
+              "timeout": 1200
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/probe_review_test.wado`\n[00:00:00.2292] ./package-marl/tests/probe_review_test.wado:6:5: error: unknown function 'println'\n[00:00:00.2293] ./package-marl/tests/probe_review_test.wado:8:5: error: unknown function 'println'\n[00:00:00.2293] ./package-marl/tests/probe_review_test.wado:10:5: error: unknown function 'println'\n[00:00:00.2293] ./package-marl/tests/probe_review_test.wado:16:5: error: unknown function 'println'\n[00:00:00.2297] ./package-marl/tests/probe_review_test.wado:27:5: error: unknown function 'println'\n[00:00:00.2302] ./package-marl/tests/probe_review_test.wado:40:5: error: unknown function 'println'\n</stderr>\n<stdout>\n[466ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/probe_review_test.wado (compile failed): ./package-marl/tests/probe_review_test.wado:6:5: unknown function 'println'\n./package-marl/tests/probe_review_test.wado:8:5: unknown function 'println'\n./package-marl/tests/probe_review_test.wado:10:5: unknown function 'println'\n./package-marl/tests/probe_review_test.wado:16:5: unknown function 'println'\n./package-marl/tests/probe_review_test.wado:27:5: unknown function 'println'\n./package-marl/tests/probe_review_test.wado:40:5: unknown function 'println'\n\ncompile: 0 ok, 1 failed  [cpu: 274ms]\ntest:    0 passed, 0 failed\nwall:    742ms\n\ncompile failures:\n    ./package-marl/tests/probe_review_test.wado\n        ./package-marl/tests/probe_review_test.wado:6:5: unknown function 'println'\n        ./package-marl/tests/probe_review_test.wado:8:5: unknown function 'println'\n        ./package-marl/tests/probe_review_test.wado:10:5: unknown function 'println'\n        ./package-marl/tests/probe_review_test.wado:16:5: unknown function 'println'\n        ./package-marl/tests/probe_review_test.wado:27:5: unknown function 'println'\n        ./package-marl/tests/probe_review_test.wado:40:5: unknown function 'println'\n</stdout>",
+            "turn": 11,
+            "bytes": 2074
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^use .*println",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 265
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "package-marl/tests/probe_review_test.wado",
+              "content": "use { println } from \"core:cli\";\nuse { fenced_code_blocks } from \"../src/code_blocks.wado\";\nuse { format } from \"../src/format.wado\";\n\ntest \"probe tab nested list\" {\n    let once = format(\"- a\\n\\t- b\\n- c\\n\");\n    println(`ONCE<{once}>`);\n    let twice = format(once);\n    println(`TWICE<{twice}>`);\n    let sp = format(\"- a\\n    - b\\n- c\\n\");\n    println(`SPACES<{sp}>`);\n    assert once == sp;\n}\n\ntest \"probe tab indented code\" {\n    let blocks = fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tx\\n\\t```\\n\");\n    println(`TABCODE {blocks.len()}`);\n    assert blocks.is_empty();\n}\n\ntest \"probe deep nesting\" {\n    let mut s = String::new();\n    for let i of 0..<3000 {\n        s.push_str(\"> \");\n    }\n    s.push_str(\"```wado\\nx\\n```\\n\");\n    let blocks = fenced_code_blocks(s);\n    println(`DEEP {blocks.len()}`);\n}\n\ntest \"probe deep list nesting\" {\n    let mut s = String::new();\n    for let i of 0..<300 {\n        for let j of 0..<i {\n            s.push_str(\"  \");\n        }\n        s.push_str(\"- a\\n\");\n    }\n    s.push_str(\"```wado\\nx\\n```\\n\");\n    let blocks = fenced_code_blocks(s);\n    println(`DEEPLIST {blocks.len()}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 47
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "package-marl/tests/probe_review_test.wado"
+              ],
+              "timeout": 1500
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test package-marl/tests/probe_review_test.wado`\n[00:00:00.2772] ./package-marl/tests/probe_review_test.wado:8:9: warning: variable `twice` is never used; name it `_twice` if that is deliberate\n[00:00:00.2773] ./package-marl/tests/probe_review_test.wado:23:13: warning: variable `i` is never used; name it `_i` if that is deliberate\n[00:00:00.2773] ./package-marl/tests/probe_review_test.wado:27:9: warning: variable `blocks` is never used; name it `_blocks` if that is deliberate\n[00:00:00.2773] ./package-marl/tests/probe_review_test.wado:34:17: warning: variable `j` is never used; name it `_j` if that is deliberate\n[00:00:00.2773] ./package-marl/tests/probe_review_test.wado:40:9: warning: variable `blocks` is never used; name it `_blocks` if that is deliberate\n</stderr>\n<stdout>\n[517ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./package-marl/tests/probe_review_test.wado :: probe tab nested list (4ms)\n  error while executing at wasm backtrace:\n    0:   0xeb93 - ./package-marl/tests/probe_review_test.wado!core:rt/panic$cold0\n    1:   0x491e - ./package-marl/tests/probe_review_test.wado!core:rt/panic\n    2:   0x335a - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/tests/probe_review_test.wado/$test_0_probe_tab_nested_list\n    3:   0x35db - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/tests/probe_review_test.wado/$cm_export__$test_0_probe_tab_nested_list: wasm trap: wasm `unreachable` instruction executed\n  stdout:\n    ONCE<{once}>\n    TWICE<{twice}>\n    SPACES<{sp}>\n  stderr:\n    Assertion failed in $test_0_probe_tab_nested_list at wado-lang:marl@0.0.56/tests/probe_review_test.wado:12\n    condition: once == sp\n    once: \"- a\\n\\n- b\\n- c\\n\"\n    sp: \"- a\\n  - b\\n- c\\n\"\n    \nnot ok  ./package-marl/tests/probe_review_test.wado :: probe tab indented code (4ms)\n  error while executing at wasm backtrace:\n    0:   0xeb93 - ./package-marl/tests/probe_review_test.wado!core:rt/panic$cold0\n    1:   0x491e - ./package-marl/tests/probe_review_test.wado!core:rt/panic\n    2:   0x4067 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/tests/probe_review_test.wado/$test_1_probe_tab_indented_code$cold0\n    3:   0x3640 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/tests/probe_review_test.wado/$cm_export__$test_1_probe_tab_indented_code: wasm trap: wasm `unreachable` instruction executed\n  stdout:\n    TABCODE {blocks.len()}\n  stderr:\n    Assertion failed in $test_1_probe_tab_indented_code at wado-lang:marl@0.0.56/tests/probe_review_test.wado:18\n    condition: blocks.is_empty()\n    \nnot ok  ./package-marl/tests/probe_review_test.wado :: probe deep nesting (530ms)\n  error while executing at wasm backtrace:\n    0: ./package-marl/tests/probe_review_test.wado!core:prelude/string.wado/core:prelude/string.wado/String::push\n    1:   0xbb0b - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/str_cursor.wado/slice_chars\n    2:   0x67bd - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/html_block_end_markers\n    3:   0x5e11 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/is_html_block_start\n    4:   0x5b09 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n    5:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n    6:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n    7:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n    8:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n    9:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n   10:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n   11:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n   12:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n   13:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n   14:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n   15:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n   16:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n   17:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote\n   18:   0x5ca1 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blocks\n   19:   0x7175 - ./package-marl/tests/probe_review_test.wado!wado-lang:marl@0.0.56/src/fmt_parse_block.wado/parse_blockquote: wasm trap: call stack exhausted\n\ncompile: 1 ok, 0 failed  [cpu: 2.00s]\nload:    1 ok, 0 failed  [cpu: 137ms]\ntest:    1 passed, 3 failed  [cpu: 785ms]\nwall:    3.19s\n\ntest failures:\n    ./package-marl/tests/probe_review_test.wado :: probe deep nesting\n    ./package-marl/tests/probe_review_test.wado :: probe tab indented code\n    ./package-marl/tests/probe_review_test.wado :: probe tab nested list\n</stdout>",
+            "turn": 13,
+            "bytes": 5760
+          }
+        ],
+        "usage": {
+          "input_tokens": 30,
+          "output_tokens": 12879,
+          "cache_creation_input_tokens": 56737,
+          "cache_read_input_tokens": 520964,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001207,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 104,
+              "cache_creation_input_tokens": 8305,
+              "cache_read_input_tokens": 4507,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 1.668141368,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 157,
+              "cache_creation_input_tokens": 6716,
+              "cache_read_input_tokens": 12812,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.755979133,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 534,
+              "cache_creation_input_tokens": 1546,
+              "cache_read_input_tokens": 19528,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.425347419,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 321,
+              "cache_creation_input_tokens": 3465,
+              "cache_read_input_tokens": 21074,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.459139439,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3344,
+              "cache_creation_input_tokens": 8479,
+              "cache_read_input_tokens": 24539,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 43.786490241,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1723,
+              "cache_creation_input_tokens": 5909,
+              "cache_read_input_tokens": 33018,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.798926052,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 3100,
+              "cache_read_input_tokens": 38927,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 62.923038483,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1273,
+              "cache_creation_input_tokens": 4731,
+              "cache_read_input_tokens": 42027,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.726551786,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1489,
+              "cache_creation_input_tokens": 6175,
+              "cache_read_input_tokens": 46758,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 91.129412538,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 2022,
+              "cache_read_input_tokens": 52933,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.792679803,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1133,
+              "cache_creation_input_tokens": 176,
+              "cache_read_input_tokens": 54955,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 103.140574929,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 119,
+              "cache_creation_input_tokens": 2124,
+              "cache_read_input_tokens": 55131,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 105.198421455,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 772,
+              "cache_creation_input_tokens": 245,
+              "cache_read_input_tokens": 57255,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 114.645275757,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1692,
+              "cache_creation_input_tokens": 3744,
+              "cache_read_input_tokens": 57500,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-cli/src/marl.rs:341 fn reads_fenced_blocks, package-marl/tests/code_blocks_test.wado:55 test \"a fence in an item keeps every line up to its close\", package-marl/tests/code_blocks_test.wado:75 test \"code_offsets places each line of code in the document\", package-marl/tests/fmt_parse_block_test.wado:174 test \"parse_document reads no sibling in a marker a tab indents\", package-marl/tests/fmt_parse_block_test.wado:197 test \"parse_document ends an item that starts blank at the next blank line\", package-marl/tests/fmt_parse_block_test.wado:163 test \"parse_document reads a marker short of the item's content as a sibling\", package-marl/tests/code_blocks_test.wado:45 test \"an item's content starts where its text does, up to four columns past the marker\", package-marl/tests/fmt_parse_block_test.wado:153 test \"parse_document keeps a sub-list in its item across a blank line\", package-marl/tests/fmt_parse_block_test.wado:189 test \"parse_document makes no list without an item\", package-marl/tests/code_blocks_test.wado:23 test \"fenced_code_blocks reads no comment when another block intervenes\", package-marl/tests/code_blocks_test.wado:70 test \"a fence's own indentation comes off its lines\", package-marl/tests/code_blocks_test.wado:90 test \"a fence four columns in is indented code, and closes nothing\", wado-lsp/src/markdown.rs:98 mod tests, wado-lsp/src/markdown.rs:124 fn a_quotation_matches_under_one_indentation_prefix, wado-lsp/src/rename/markdown.rs:387 fn carry",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A marker nested under a list item with a tab ends the list and starts a new top-level list instead of nesting. The formatter therefore flattens the nesting and changes what the document means.",
+        "detail": "`parse_list` now compares sibling markers by tab-expanded `column`. Whether a following line belongs to the item still uses `line_indent`, `dedent` and `is_indent`, which count a tab as one column. So `\\t- b` under `- a` has indent 1, below `content_col` 2, and the item does not claim it. A lazy continuation is ruled out because a marker interrupts. The marker's column is 4, so it fails the sibling check `m.column < 4 || m.column == base_column`, and the list ends. `parse_blocks` then opens a fresh top-level list at `\\t- b`, and a following `- c` starts yet another list. CommonMark nests `b` in `a` and keeps `c` as a sibling. Probes: `format(\"- a\\n\\t- b\\n\")` returns `\"- a\\n\\n- b\\n\"`, and `format(\"- a\\n\\t- b\\n- c\\n\")` returns `\"- a\\n\\n- b\\n- c\\n\"`, while the same input with spaces keeps the nesting. A fence inside such a sub-item is read at the wrong nesting level, so a comment before it in the parent item no longer attaches to it. The new test only asserts `items.len() == 1`, so it does not catch this.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A fence indented by a tab is still read as a fenced code block, though CommonMark reads it as indented code. `wado test` still checks such a fence and a rename still edits it, which is the bug this change set out to fix.",
+        "detail": "`fence_marker`, `skip_indent`, `line_indent` and `is_code_fence_close` count a tab as one column, or skip up to three indent characters rather than columns. So `\\t```wado`, or ` \\t```wado`, opens a fence and is never treated as indented code. Under CommonMark a leading tab reaches column 4, which makes the line indented code that only shows a fence. Probes: `fenced_code_blocks(\"para\\n\\n\\t```wado\\n\\tf();\\n\\t```\\n\")` returns 1 block where CommonMark has none, while four spaces gives 0. `- a\\n\\n\\t```wado…` behaves the same way. `wado test` then audits the sample, reporting for example that it names no file, and a rename rewrites it. `parse_list_marker` now expands tabs for marker columns, but the fence and indented-code checks still count a tab as one.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "When a tab follows a list marker (`-\\t` or `1.\\t`), the item keeps only its first line. The fence it opens comes back empty, and its closing fence opens a new untagged fence that swallows later `wado` blocks, so they go unchecked.",
+        "detail": "`parse_list_marker` counts the content column in characters, so `-\\t```wado` has content column 2. Each later `\\t…` line has `line_indent` 1, so the item does not claim it and its fence is empty. At top level, `\\t```` then opens an untagged fence that runs to the next fence or to the end of the document. Probe: `fenced_code_blocks(\"-\\t```wado\\n\\tf();\\n\\t```\\n\\n```wado\\ng();\\n```\\n\")` gives block 0 with code \"\", and the last block has an empty tag, so the `g();` `wado` block is missed. `wado test` and rename skip it.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "After a blank line, a list item does not keep tab-indented content, because a tab counts as one column against the item's content column.",
+        "detail": "In `parse_list`, after blank lines the item ends when `line_indent(&lines[next]) < content_col`, and a tab counts as 1. So `- a\\n\\n\\tcontinued` ends the item, and `continued` becomes a top-level paragraph. Probe: `format(\"- a\\n\\n\\tcontinued\\n\")` gives `\"- a\\n\\ncontinued\\n\"`. CommonMark keeps the paragraph in the item. A fence written the same way is read as a top-level block.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "In the sibling check, a thematic break written with the list's bullet, such as `* * *`, is read as another list item instead of a break.",
+        "detail": "`parse_list` accepts any line `parse_list_marker` accepts as the next sibling, without checking `is_thematic_break` first as `parse_blocks` does. CommonMark gives thematic breaks precedence (examples 57 and 61). `parse_document(\"* Foo\\n* * *\\n* Bar\")` yields 1 child instead of 3. `format(\"* a\\n* * *\\n* b\\n\")` returns `\"- a\\n- - - \\n- b\\n\"`, which changes the meaning again on the next read. Any block after the break is also read as part of the list.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "A bare marker with nothing after it (`-` at the end of the line) gets its content column right after the marker instead of one column further, so a line indented by a single space is pulled into the item.",
+        "detail": "In `parse_list_marker`, `p == len` makes the `p < len` guard fail, so `content_col = text = p`, which is 1 for `-`. Meanwhile `- ` with a trailing space gets `p + 1`, so the two spellings of an empty item behave differently. CommonMark gives both content column 2. So `-\\n foo` puts `foo` in the item (1 child instead of an empty list plus a paragraph), and `-\\n ```wado` is likewise read as inside the item. The blocks `wado test` and rename see can then differ from what CommonMark renders.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "Whitespace-only lines inside a list item are always kept as empty strings, so the indentation they carry past the content column is lost, including inside a fenced code block.",
+        "detail": "The blank-line branch of `parse_list` runs `inner.claim(\"\")` whatever the line's indentation, while top-level fences keep such lines (`dedent(line, 0)`). Probe: `\"- a\\n\\n  ```wado\\n  x\\n      \\n  y\\n  ```\\n\"` gives code `\"x\\n\\ny\\n\"` instead of keeping `\"    \"` on the middle line. `wado test` and rename's `quotes` check therefore compare text that differs from the document. `wado doc` also rewrites the whitespace-only lines of such a fence.",
+        "line": 0
+      },
+      {
+        "file": "package-marl/src/fmt_parse_block.wado",
+        "summary": "An item holding only a task box (`- [ ]`) is treated as an item that starts blank, so indented content after the following blank line drops out of the list.",
+        "detail": "`starts_blank` checks `inner.lines[0]` after `strip_task_marker` has removed `[ ]`, so the line is empty and a blank line ends the item. In CommonMark, `- [ ]` is an item whose paragraph is `[ ]`, and `  text` after a blank line continues it. Probe: `format(\"- [ ]\\n\\n  text\\n\")` returns `\"- [ ] \\n\\ntext\\n\"`, so the text leaves the list and the line gains a trailing space.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/marl.rs",
+        "summary": "`fenced_blocks` panics the whole `wado test` run, or the language server's rename, whenever the Marl component traps, for example on a stack overflow from deeply nested Markdown.",
+        "detail": "`Marl::call` turns any trap into a panic, and `call` re-raises it with `resume_unwind`. `parse_blocks` and `parse_blockquote` recurse once per nesting level, so 3000 `> ` prefixes followed by a fence give `wasm trap: call stack exhausted`. The old Rust line scanner read such a file without trouble. One oversized or adversarial `.md` file now aborts `wado test` and rename instead of becoming a per-file finding, the way unreadable files already do.",
+        "line": 0
+      },
+      {
+        "file": "wado-cli/src/spec.rs",
+        "summary": "`fence_open` accepts an opening fence at any indentation, so a ``` line inside indented code opens a fence and hides the headings after it.",
+        "detail": "`fence_open` uses `trim_start()` with no limit on indentation, while CommonMark allows at most three spaces before an opening fence. A bundled spec document showing a fence inside indented code would make `Document::parse` treat everything up to a matching close as code. Its sections would be lost from `wado spec`, or the check that the document opens with its title would fail. The commit gives exactly this as its reason to drop trimmed-line fence matching elsewhere. Only the repository's own documents pass through here, so this is low severity.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 10586,
+    "output_tokens": 3393,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
