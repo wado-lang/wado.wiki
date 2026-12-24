@@ -1,0 +1,390 @@
+{
+  "base": "438bee80811d687bd33e21a76a7a33115727f376",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [],
+    "turns": 0,
+    "calls": [],
+    "usage": null,
+    "requests": [],
+    "error": "20 of 20 searches failed, the first with: HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcbrT7g6YxX9G8qbwW\"}",
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcbrT7g6YxX9G8qbwW\"}",
+        "focus": "batch 1: wado-compiler/src/elaborator/solver_bridge.rs:1612 fn trait_types, wado-compiler/src/elaborator/orchestration.rs:2129 fn header_round_solver, wado-compiler/src/elaborator/orchestration.rs:2085 fn header_solver, wado-compiler/src/elaborator/infer_hole.rs:314 impl BoundRows<'_>, wado-compiler/src/elaborator/static_dispatch.rs:972 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/call.rs:1128 fn inherited_default_sig, wado-compiler/src/elaborator/method_call.rs:1938 fn blame_omitted_args, wado-compiler/src/elaborator/scope.rs:714 fn unresolved_bounds, wado-compiler/tests/fixtures/bound_projects_off_another_param.wado:48 struct Pair",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcdA6AkPubicEowXCc\"}",
+        "focus": "batch 2: wado-compiler/src/elaborator/static_blanket.rs:223 fn resolve_blanket_static_method, wado-compiler/src/elaborator/static_dispatch.rs:941 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/infer_hole.rs:314 impl BoundRows<'_>, wado-compiler/src/elaborator/call.rs:3703 fn declaring_slots, wado-compiler/tests/fixtures/literal_argument_unmet_bound_of_receiver_error.wado:7 test",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzceBbpNEEo2rN8AM26\"}",
+        "focus": "batch 3: wado-compiler/src/elaborator/solver_bridge.rs:2326 fn frame_env, wado-compiler/src/elaborator/solver_bridge.rs:1612 fn trait_types, wado-compiler/src/elaborator/orchestration.rs:2129 fn header_round_solver, wado-compiler/src/elaborator/scope.rs:217 enum BinderOrigin, wado-compiler/src/elaborator/infer_hole.rs:351 struct BoundSite, wado-compiler/tests/fixtures/bound_names_impl_param_static_error.wado:32 test",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcfMJDS1LFxYtRrmNm\"}",
+        "focus": "batch 4: wado-compiler/src/elaborator/trait_query.rs:3424 fn enforce_type_arg_bounds_in_impl_frame, wado-compiler/src/elaborator/orchestration.rs:977 fn header_round, wado-compiler/tests/fixtures/assoc_type_in_header_answered_by_another_impl.wado:73 trait Src",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcgP4AtwqvJHyYUt5F\"}",
+        "focus": "batch 5: wado-compiler/src/elaborator/orchestration.rs:2085 fn header_solver, wado-compiler/src/elaborator/static_blanket.rs:223 fn resolve_blanket_static_method, wado-compiler/src/elaborator/instantiate.rs:118 impl<'a> Instantiation<'a>, wado-compiler/tests/fixtures/assoc_type_in_header_answered_by_another_impl.wado:47 impl Tag<Items<Bar>> for Bar",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzchUnranBxCLrrchBb\"}",
+        "focus": "batch 6: wado-compiler/src/elaborator/static_dispatch.rs:972 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/solver_bridge.rs:2326 fn frame_env, wado-compiler/src/elaborator/call.rs:1128 fn inherited_default_sig, wado-compiler/src/elaborator/static_dispatch.rs:941 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/orchestration.rs:1969 fn declare_and_publish_newtypes, wado-compiler/src/elaborator/method_lookup.rs:514 fn written_trait_arg_slots, wado-compiler/src/elaborator/static_dispatch.rs:1966 fn selected_frame_args, wado-compiler/src/elaborator/infer_hole.rs:362 impl BoundSite<'_>",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzciZHHjEAaUHgvA7TY\"}",
+        "focus": "batch 7: wado-compiler/src/elaborator/trait_query.rs:3424 fn enforce_type_arg_bounds_in_impl_frame, wado-compiler/src/elaborator/sig.rs:350 fn settle_slots, wado-compiler/src/elaborator/trait_query.rs:4095 fn bound_args_at_rows, wado-compiler/tests/fixtures/assoc_type_in_header_answered_by_another_impl.wado:77 impl Src for Bar, wado-compiler/tests/fixtures/bound_reads_param_bounded_by_self.wado:30 struct Ints",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcjiERGUT6inbH2gxt\"}",
+        "focus": "batch 8: wado-compiler/src/elaborator/item.rs:2084 fn enter_trait_frame, wado-compiler/src/elaborator/solver_bridge.rs:2464 fn named_at_members, wado-compiler/src/elaborator/scope.rs:1425 fn resolve_frame_bounds, wado-compiler/src/elaborator/static_args.rs:331 fn defer_uninferred_static_method_type_args, wado-compiler/src/elaborator/static_blanket.rs:63 fn applicable_blanket_statics, wado-compiler/src/elaborator.rs:1707 fn resolve_trait_decls, wado-compiler/tests/fixtures/static_default_bound_at_impl_args.wado:23 trait Source, wado-compiler/tests/fixtures/blanket_static_inherited_default.wado:38 struct Own",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzckkF2T5Piz1Hoyg3A\"}",
+        "focus": "batch 9: wado-compiler/src/elaborator/trait_query.rs:3913 fn enforce_assoc_type_bounds, wado-compiler/src/elaborator/static_blanket.rs:190 fn slots_settled_by_receiver, wado-compiler/src/elaborator/call.rs:3888 fn defer_or_report_uninferred_fn_type_args, wado-compiler/src/elaborator/instantiate.rs:532 fn hold_opened_slots, wado-compiler/src/elaborator/solver_bridge.rs:2702 fn may_hold_at_some_args, wado-compiler/src/elaborator/infer_hole.rs:1532 fn link_deferred_assoc_equalities_in_impl_frame, wado-compiler/src/elaborator/call.rs:3734 fn default_trait_args, wado-compiler/src/elaborator/static_blanket.rs:782 fn blanket_static_sig, wado-compiler/src/elaborator/scope.rs:725 fn give_resolved, wado-compiler/tests/fixtures/bound_projects_off_another_param.wado:32 struct Maker",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcmozCkzkS5e4uUDhz\"}",
+        "focus": "batch 10: wado-compiler/src/elaborator/static_blanket.rs:662 fn resolve_named_type_blanket_static, wado-compiler/src/elaborator/static_args.rs:984 fn static_instance_args, wado-compiler/src/elaborator/method_lookup.rs:903 fn frame_bindings, wado-compiler/src/logger.rs:173 fn withholding, wado-compiler/src/elaborator/item.rs:975 fn bound_slots, wado-compiler/tests/fixtures/blanket_method_receiver_args_settle_later.wado:40 fn takes, wado-compiler/tests/fixtures/assoc_type_in_header_answered_by_another_impl.wado:32 type Wrapped",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcnrVNjKTRvKjJf73g\"}",
+        "focus": "batch 11: wado-compiler/src/elaborator/orchestration.rs:2197 fn build_tir_from_state, wado-compiler/src/elaborator/orchestration.rs:2229 fn build_tir_from_state, wado-compiler/src/elaborator/call.rs:3722 fn static_frame_args, wado-compiler/src/elaborator/instantiate.rs:171 impl SlotLinks, wado-compiler/tests/fixtures/static_default_closure_bound_at_impl_args.wado:22 trait Blanket",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcot1Pu4UxiHEGp8EC\"}",
+        "focus": "batch 12: wado-compiler/src/elaborator/static_args.rs:49 fn static_call_type_args, wado-compiler/src/elaborator/trait_env.rs:2743 fn type_arg_named, wado-compiler/src/elaborator/method_lookup.rs:1321 fn require_impl_bounds_at, wado-compiler/src/elaborator/static_args.rs:453 fn static_call_sig_or_inherited, wado-compiler/src/elaborator/orchestration.rs:1004 fn namespace_imports, wado-compiler/tests/fixtures/blanket_static_receiver_args_settle_later.wado:52 fn at_bool, wado-compiler/tests/fixtures/bound_pin_names_its_own_declaration_error.wado:8 test",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcpxkNUUHFoNCLZNFe\"}",
+        "focus": "batch 13: wado-compiler/src/elaborator/trait_query.rs:869 fn enforce_impl_method_bounds, wado-compiler/src/elaborator/method_lookup.rs:1842 fn owe_trait_arg_bounds, wado-compiler/src/elaborator/call.rs:2311 fn resolve_args_against, wado-compiler/src/elaborator/call.rs:1160 fn trait_space, wado-compiler/src/elaborator.rs:1697 fn annotate_module_headers, wado-compiler/src/elaborator/scope.rs:197 fn stands_in, wado-compiler/src/elaborator/trait_query.rs:1258 fn trait_named_by_bound, wado-compiler/src/elaborator/solver_bridge.rs:1105 type TraitTypes, wado-compiler/tests/fixtures/blanket_static_receiver_args_settle_later.wado:56 fn at_u8",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcr2z9uJSbfWmZU5KB\"}",
+        "focus": "batch 14: wado-compiler/src/elaborator/solver_bridge.rs:1685 fn state_traits, wado-compiler/src/elaborator/type_resolution.rs:368 fn resolve_namespaced_generic_type, wado-compiler/src/elaborator/method_lookup.rs:2227 fn bind_method_type_args, wado-compiler/src/type_table.rs:7097 fn receiver_at_impl_target, wado-compiler/src/elaborator/static_args.rs:129 fn enforce_static_method_bounds, wado-compiler/src/elaborator/scope.rs:1448 fn record_declared_params, wado-compiler/src/elaborator/scope.rs:1590 fn give_assoc_param_bounds, wado-compiler/src/elaborator/scope.rs:321 fn clear, wado-compiler/tests/fixtures/bound_clause_pin_reads_its_own_self.wado:7 struct A",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcsYXLNjeL1ffYZhur\"}",
+        "focus": "batch 15: wado-compiler/src/elaborator/item.rs:747 fn record_impl_sig, wado-compiler/src/elaborator/static_dispatch.rs:1244 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/method_call.rs:991 fn resolve_method_call_with, wado-compiler/src/elaborator/static_blanket.rs:642 fn value_blanket_statics, wado-compiler/src/elaborator/trait_query.rs:3694 fn rereading_bound, wado-compiler/src/logger.rs:73 struct Withheld, wado-compiler/src/elaborator/scope.rs:184 fn stands_for_same",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzctc2FebgSGj6zry6E\"}",
+        "focus": "batch 16: wado-compiler/src/elaborator/static_dispatch.rs:437 fn resolve_type_param_static_call, wado-compiler/src/elaborator/method_lookup.rs:2271 fn infer_method_type_args, wado-compiler/src/elaborator/static_blanket.rs:552 fn blanket_static_signature",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcuhFmD5Kefr6WWwCL\"}",
+        "focus": "batch 17: wado-compiler/src/logger.rs:250 fn place, wado-compiler/src/trait_solver/holds.rs:208 fn args_at_members, wado-compiler/src/elaborator.rs:299 fn register_impl_block_params, wado-compiler/src/elaborator/call.rs:3073 fn lookup_function_signature, wado-compiler/src/elaborator/call.rs:4406 fn inherited_default_method_sig, wado-compiler/src/elaborator/infer_hole.rs:1515 fn link_deferred_assoc_equalities, wado-compiler/src/elaborator/scope.rs:189 fn is_written_at, wado-compiler/src/type_table.rs:3668 fn declare_projection, wado-compiler/tests/fixtures/assoc_type_in_header_answered_by_another_impl.wado:57 impl Total for Items<Bar>, wado-compiler/tests/fixtures/bound_names_unsettled_impl_param_error.wado:39 test",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcvkkNzbRjqncDhzyC\"}",
+        "focus": "batch 18: wado-compiler/src/elaborator/method_lookup.rs:1610 fn settle_open_slots_by_sole_impl, wado-compiler/src/elaborator/orchestration.rs:2284 fn build_tir_from_state, wado-compiler/src/elaborator/scope.rs:152 fn standing_for, wado-compiler/src/elaborator/solver_bridge.rs:1 , wado-compiler/src/elaborator/solver_bridge.rs:10 , wado-compiler/src/elaborator/static_dispatch.rs:1208 fn resolve_static_method_call_restricted_to_trait, wado-compiler/src/elaborator/trait_query.rs:4034 fn equality_requirement, wado-compiler/src/elaborator/call.rs:3689 fn sig_slots, wado-compiler/tests/fixtures/blanket_static_receiver_args_settle_later.wado:60 fn at_pair, wado-compiler/tests/fixtures/bound_clause_pin_reads_its_own_self.wado:10 impl Sub for A",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcwsy6NEeqjU2wLFbS\"}",
+        "focus": "batch 19: wado-compiler/src/elaborator/solver_bridge.rs:1156 fn build, wado-compiler/src/elaborator/infer_hole.rs:300 enum BoundRows, wado-compiler/src/elaborator/type_resolution.rs:1665 fn written_bound_args, wado-compiler/tests/fixtures/bound_clause_pin_reads_its_own_self.wado:12 struct R, wado-compiler/tests/fixtures/bound_pin_each_of_one_trait_twice.wado:7 struct Q",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 1,
+        "calls": [],
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "long_prompts": null
+        },
+        "requests": [],
+        "error": "HTTP 400: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011CiKzcxtF671N3pBxwSXHG\"}",
+        "focus": "batch 20: wado-compiler/src/elaborator/trait_query.rs:3407 fn enforce_type_arg_bounds, wado-compiler/src/elaborator/trait_query.rs:3618 fn owe_bounds, wado-compiler/src/elaborator/infer_hole.rs:548 fn defer_slot, wado-compiler/src/elaborator/infer_hole.rs:577 fn declared_bounds, wado-compiler/src/elaborator/instantiate.rs:95 struct Instantiation, wado-compiler/src/elaborator/method_lookup.rs:614 fn impl_open_binding, wado-compiler/src/elaborator/module.rs:203 fn record_impl_block_sigs, wado-compiler/tests/fixtures/bound_pin_names_its_own_projection_error.wado:7 test",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
