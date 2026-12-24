@@ -1,0 +1,2566 @@
+{
+  "base": "9fd7890923b0012ca58e5ab1d7995aa44820898f",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/elaborator/expr.rs",
+        "summary": "An anonymous struct literal settles its numeric fields to the `i32` default as soon as it is read, so the PR's fix does not reach a literal nested in an anonymous shape: `Pair { a: { v: 1 }, b: { v: 2 as i64 } }` is still refused.",
+        "detail": "`resolve_anonymous_struct_literal` reads each field with no expected type (`resolve_expr(&field.value, ctx, None)`). It then calls `run_obligations()` and `settle_pending_selections(Undecided::Wait)`. After that, `closes_open_vars` closes every variable still open before the shape is interned. A numeric literal in an anonymous literal's field is therefore fixed to `i32` before any sibling or surrounding context can answer it.\n\nThe PR says a field literal should \"answer last\", as an argument does in `f(2, 1 as i64)`, and it makes that work for named struct literals only. Example:\n```\nstruct Pair<T> { a: T, b: T }\nlet m = Pair { a: { v: 1 }, b: { v: 2 as i64 } };\n```\nThis reports `type mismatch: expected '{ v: i64 }', found '{ v: i32 }'`, while the plain-literal twin `Pair { a: 2, b: 1 as i64 }` is accepted.\n\nThe same early default shows in two more inputs:\n- `take({ a: 1 }.a, 2 as i64)` with `take<T>(a: T, b: T) -> T` is refused, and the mismatch is reported twice.\n- `{ a: 1 }.a + (3 as i64)` fails with `expected 'i32', found 'i64'`.\n\nThe shape is closed at once instead of waiting in the enclosing collection. This goes against the PR's stated rule, and no fixture covers it.",
+        "line": 0
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 2037,
+      "output_tokens": 649,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 21,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4220,
+              "limit": 330
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 17406
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn contains_(rigid_param|type_param)\\b",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4207
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_open_struct_fields|fn infer_struct_type_args",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content",
+              "-A": 70
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 12663
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub(super|crate)? struct FunctionContext",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "struct FunctionContext",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4234
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolve_by_evidence|fn reify_struct_literal|StructLiteral\\(",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2237
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/call.rs",
+              "offset": 870,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 6737
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "add_local|local_of_binding|binding_local",
+              "path": "wado-compiler/src/elaborator/reify.rs",
+              "output_mode": "content",
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1122
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3360
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"test\" =>|Subcommand|Test\\s*\\{",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 517
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-compiler/tests/*.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 114
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn ",
+              "path": "wado-compiler/tests/common.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 2995
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/common.rs",
+              "offset": 956,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1604
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\[\\[test\\]\\]|autotests|harness",
+              "path": "wado-compiler/Cargo.toml",
+              "output_mode": "content",
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 58
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Check|files: Vec|paths: Vec",
+              "path": "wado-cli/src/main.rs",
+              "output_mode": "content",
+              "head_limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 325
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/main.rs",
+              "offset": 417,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1283
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "review_tmp/a_range.wado",
+              "content": "struct P<T> { a: T, b: T }\n\nexport fn main() {\n    let p = P { a: 300, b: 1 as u8 };\n    println(`{p.b}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 29
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "review_tmp/b_str.wado",
+              "content": "struct P<T> { a: T, b: T }\n\nexport fn main() {\n    let p = P { a: 2, b: \"x\" };\n    let q = P { a: \"x\", b: 2 };\n    let r: P<i64> = P { a: 2, b: \"y\" };\n    let s = P { a: [1, 2], b: 3 as i64 };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 27
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "review_tmp/c_order.wado",
+              "content": "struct P<T> { a: T, b: T }\nstruct Q<T> { a: Option<T>, b: Option<T> }\n\nexport fn main() {\n    let mut n = 0;\n    let p = P { a: ({ n = n * 10 + 1; n }, 0), b: { n = n * 10 + 2; (n, 0) } };\n    println(`{p.a.0} {p.b.0}`);\n    let q = Q { a: null, b: Some(1 as i64) };\n    println(`{q.b.unwrap()}`);\n    let base = P { a: 1 as i64, b: 2 };\n    let r = P { ..base, a: 5 };\n    println(`{r.a} {r.b}`);\n    let t = P { a: 1 << 40, b: 2 as i64 };\n    println(`{t.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 29
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "check",
+                "review_tmp/a_range.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.47s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado check review_tmp/a_range.wado`\n[00:00:00.4864] review_tmp/a_range.wado:4:20: error: literal out of range for `u8`: 300\n[00:00:00.4865] review_tmp/a_range.wado:5:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 17,
+            "bytes": 395
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "println",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 331
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "review_tmp/c_order.wado",
+              "content": "use { println } from \"core:cli\";\n\nstruct P<T> { a: T, b: T }\nstruct Q<T> { a: Option<T>, b: Option<T> }\n\nexport fn main() {\n    let mut n = 0;\n    let p = P { a: ({ n = n * 10 + 1; n }, 0), b: { n = n * 10 + 2; (n, 0) } };\n    println(`${p.a.0} ${p.b.0}`);\n    let q = Q { a: null, b: Some(1 as i64) };\n    println(`${q.b.unwrap()}`);\n    let base = P { a: 1 as i64, b: 2 };\n    let r = P { ..base, a: 5 };\n    println(`${r.a} ${r.b}`);\n    let t = P { a: 1 << 40, b: 2 as i64 };\n    println(`${t.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 29
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "check",
+                "review_tmp/b_str.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado check review_tmp/b_str.wado`\n[00:00:00.5191] review_tmp/b_str.wado:4:20: error: type mismatch: expected 'String', found 'i32'\n[00:00:00.5192] review_tmp/b_str.wado:5:28: error: type mismatch: expected 'String', found 'i32'\n[00:00:00.5192] review_tmp/b_str.wado:6:34: error: type mismatch: expected 'i64', found 'String'\n[00:00:00.5193] review_tmp/b_str.wado:7:20: error: type mismatch: expected 'i64', found '[i32, i32]'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 19,
+            "bytes": 618
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "review_tmp/c_order.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run review_tmp/c_order.wado`\n[00:00:00.0020] review_tmp/c_order.wado:8:21: error: parse error: implicit struct literal requires field syntax: { field: value }\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 20,
+            "bytes": 356
+          }
+        ],
+        "usage": {
+          "input_tokens": 44,
+          "output_tokens": 9060,
+          "cache_creation_input_tokens": 49755,
+          "cache_read_input_tokens": 772851,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001752,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 705,
+              "cache_creation_input_tokens": 15405,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.560591851,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 357,
+              "cache_creation_input_tokens": 6955,
+              "cache_read_input_tokens": 15405,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.88086332,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 712,
+              "cache_creation_input_tokens": 2193,
+              "cache_read_input_tokens": 22360,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.872403518,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 623,
+              "cache_creation_input_tokens": 6371,
+              "cache_read_input_tokens": 24553,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 28.007850799,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 130,
+              "cache_creation_input_tokens": 632,
+              "cache_read_input_tokens": 30924,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.217456287,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 356,
+              "cache_creation_input_tokens": 2001,
+              "cache_read_input_tokens": 31556,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.820610344,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 185,
+              "cache_creation_input_tokens": 1439,
+              "cache_read_input_tokens": 33557,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.824096987,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1320,
+              "cache_creation_input_tokens": 2716,
+              "cache_read_input_tokens": 34996,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 51.722925368,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 202,
+              "cache_creation_input_tokens": 1772,
+              "cache_read_input_tokens": 37712,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 54.907974926,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 834,
+              "cache_creation_input_tokens": 1734,
+              "cache_read_input_tokens": 39484,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 65.246963836,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 793,
+              "cache_creation_input_tokens": 1097,
+              "cache_read_input_tokens": 41218,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 74.969111249,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 110,
+              "cache_creation_input_tokens": 861,
+              "cache_read_input_tokens": 42315,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 77.222525103,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 267,
+              "cache_creation_input_tokens": 1611,
+              "cache_read_input_tokens": 43176,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 81.61758232,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 197,
+              "cache_creation_input_tokens": 923,
+              "cache_read_input_tokens": 44787,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 84.895867359,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 257,
+              "cache_creation_input_tokens": 233,
+              "cache_read_input_tokens": 45710,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.486685111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 166,
+              "cache_creation_input_tokens": 377,
+              "cache_read_input_tokens": 45943,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.444197112,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 770,
+              "cache_creation_input_tokens": 667,
+              "cache_read_input_tokens": 46320,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.052102455,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 171,
+              "cache_creation_input_tokens": 1113,
+              "cache_read_input_tokens": 46987,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 103.542408788,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 495,
+              "cache_creation_input_tokens": 337,
+              "cache_read_input_tokens": 48100,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 109.031806831,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 273,
+              "cache_creation_input_tokens": 874,
+              "cache_read_input_tokens": 48437,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 113.127404489,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 137,
+              "cache_creation_input_tokens": 444,
+              "cache_read_input_tokens": 49311,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-compiler/src/elaborator/expr.rs:4350 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:4319 fn resolve_struct_literal, wado-compiler/src/elaborator/coercion.rs:205 impl Evidence, wado-compiler/src/elaborator/expr.rs:5011 fn meet_struct_field, wado-compiler/src/elaborator/call.rs:969 fn resolve_by_evidence, wado-compiler/src/elaborator/coercion.rs:188 enum Evidence, wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:57 struct Bag, wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:67 struct Bagged",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 13,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4150,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 22621
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn meet_struct_field|fn param_still_open|fn open_struct_literal_instance|awaits_receiver|struct OpenStructLiteral",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 729
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 5000,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 2208
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/call.rs",
+              "offset": 996,
+              "limit": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 495
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 255,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 5798
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 940,
+              "limit": 100
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4816
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^pub enum Expr \\{",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3855
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "UseAfterMove|use_after_move",
+              "path": "wado-compiler/src",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 114
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^export fn run|^fn main",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 273
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/affine_argument_for_unmarked_param.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 626
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Box<T> { v: T }\nstruct Span<T> { from: T, to: T }\nstruct Outer<T> { inner: Box<T>, w: T }\nstruct Wrap<T> { items: List<T>, w: T }\n\nfn same<T>(a: T, b: T) -> T { return a; }\n\ntest \"receiver\" {\n    let x: i64 = 5;\n    let y = Box { v: 1 }.v + x;\n    assert y == 6;\n}\n\ntest \"same call\" {\n    let b = Box { v: 2 as i64 };\n    let c = same(Box { v: 1 }, b);\n    let v: i64 = c.v;\n    assert v == 1;\n}\n\ntest \"nested\" {\n    let x: i64 = 3;\n    let o = Outer { inner: Box { v: 1 }, w: x };\n    let v: i64 = o.inner.v;\n    assert v == 1;\n}\n\ntest \"nested rev\" {\n    let x: i64 = 3;\n    let o = Outer { w: x, inner: Box { v: 1 } };\n    let v: i64 = o.inner.v;\n    assert v == 1;\n}\n\ntest \"list\" {\n    let x: i64 = 3;\n    let o = Wrap { items: [1, 2], w: x };\n    let v: i64 = o.items[0];\n    assert v == 1;\n}\n\ntest \"list alone\" {\n    let o = Wrap { items: [1, 2], w: 3 };\n    assert o.items[1] == 2;\n}\n\ntest \"annot\" {\n    let p: Span<u8> = Span { from: 1, to: 2 };\n    assert p.to == 2;\n}\n\ntest \"float\" {\n    let p = Span { from: 1, to: 2.5 };\n    assert p.to == 2.5;\n}\n\ntest \"nested lit in field\" {\n    let x: i64 = 3;\n    let s = Span { from: -1 + 2, to: x };\n    let v: i64 = s.from;\n    assert v == 1;\n}\n\ntest \"deep\" {\n    let x: i64 = 3;\n    let s = Box { v: Box { v: 1 } };\n    let t = same(s, Box { v: Box { v: x } });\n    let v: i64 = t.v.v;\n    assert v == 1;\n}\n\ntest \"tuple field\" {\n    let x: i64 = 3;\n    let s = Box { v: [1, x] };\n    let v: i64 = s.v.0;\n    assert v == 1;\n}\n\ntest \"method receiver\" {\n    let x: i64 = 3;\n    let s = Span { from: 1, to: 2 };\n    let l = Box { v: 7 }.v.max(x);\n    assert l == 7;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 23
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/b.wado",
+              "content": "struct Span<T> { from: T, to: T }\n\nexport fn run() {\n    let s = Span { from: 1.5, to: 2 as i64 };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "tmp_review/a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test tmp_review/a.wado`\n[00:00:00.0348] ./tmp_review/a.wado:10:13: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.0355] ./tmp_review/a.wado:67:39: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.0355] ./tmp_review/a.wado:67:30: error: type mismatch: expected 'Box<i32>', found 'Box<i64>'\n[00:00:00.0356] ./tmp_review/a.wado:68:18: error: type mismatch: expected 'i64', found 'i32'\n[00:00:00.0356] ./tmp_review/a.wado:75:18: error: type mismatch: expected 'i64', found 'i32'\n[00:00:00.0357] ./tmp_review/a.wado:82:13: error: no method 'max' found on type 'i32'; 'max' is a static method; use i32::max() instead\n</stderr>\n<stdout>\n[470ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./tmp_review/a.wado (compile failed): ./tmp_review/a.wado:10:13: type mismatch: expected 'i32', found 'i64'\n./tmp_review/a.wado:67:39: type mismatch: expected 'i32', found 'i64'\n./tmp_review/a.wado:67:30: type mismatch: expected 'Box<i32>', found 'Box<i64>'\n./tmp_review/a.wado:68:18: type mismatch: expected 'i64', found 'i32'\n./tmp_review/a.wado:75:18: type mismatch: expected 'i64', found 'i32'\n./tmp_review/a.wado:82:13: no method 'max' found on type 'i32'; 'max' is a static method; use i32::max() instead\n\ncompile: 0 ok, 1 failed  [cpu: 48ms]\ntest:    0 passed, 0 failed\nwall:    520ms\n\ncompile failures:\n    ./tmp_review/a.wado\n        ./tmp_review/a.wado:10:13: type mismatch: expected 'i32', found 'i64'\n        ./tmp_review/a.wado:67:39: type mismatch: expected 'i32', found 'i64'\n        ./tmp_review/a.wado:67:30: type mismatch: expected 'Box<i32>', found 'Box<i64>'\n        ./tmp_review/a.wado:68:18: type mismatch: expected 'i64', found 'i32'\n        ./tmp_review/a.wado:75:18: type mismatch: expected 'i64', found 'i32'\n        ./tmp_review/a.wado:82:13: no method 'max' found on type 'i32'; 'max' is a static method; use i32::max() instead\n</stdout>",
+            "turn": 10,
+            "bytes": 2040
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Box<T> { v: T }\nstruct Span<T> { from: T, to: T }\n\nfn same<T>(a: T, b: T) -> T { return a; }\nfn wrap<T>(v: T) -> Box<T> { return Box { v }; }\n\ntest \"receiver call\" {\n    let x: i64 = 5;\n    let y = wrap(1).v + x;\n    assert y == 6;\n}\n\ntest \"receiver\" {\n    let x: i64 = 5;\n    let y = Box { v: 1 }.v + x;\n    assert y == 6;\n}\n\ntest \"receiver same\" {\n    let x: i64 = 5;\n    let y = same(Box { v: 1 }.v, x);\n    assert y == 1;\n}\n\ntest \"receiver same span\" {\n    let x: i64 = 5;\n    let y = same(Span { from: 1, to: 2 }.to, x);\n    assert y == 2;\n}\n\ntest \"deep\" {\n    let x: i64 = 3;\n    let t = same(Box { v: Box { v: 1 } }, Box { v: Box { v: x } });\n    let v: i64 = t.v.v;\n    assert v == 1;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "tmp_review/a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test tmp_review/a.wado`\n[00:00:00.0365] ./tmp_review/a.wado:9:13: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.0366] ./tmp_review/a.wado:15:13: error: type mismatch: expected 'i32', found 'i64'\n</stderr>\n<stdout>\n[481ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./tmp_review/a.wado (compile failed): ./tmp_review/a.wado:9:13: type mismatch: expected 'i32', found 'i64'\n./tmp_review/a.wado:15:13: type mismatch: expected 'i32', found 'i64'\n\ncompile: 0 ok, 1 failed  [cpu: 48ms]\ntest:    0 passed, 0 failed\nwall:    530ms\n\ncompile failures:\n    ./tmp_review/a.wado\n        ./tmp_review/a.wado:9:13: type mismatch: expected 'i32', found 'i64'\n        ./tmp_review/a.wado:15:13: type mismatch: expected 'i32', found 'i64'\n</stdout>",
+            "turn": 11,
+            "bytes": 914
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/b.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/b.wado`\n[00:00:00.5419] tmp_review/b.wado:4:26: error: cannot use float literal '1.5' as integer (has a decimal point)\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 12,
+            "bytes": 331
+          }
+        ],
+        "usage": {
+          "input_tokens": 28,
+          "output_tokens": 8399,
+          "cache_creation_input_tokens": 37722,
+          "cache_read_input_tokens": 399738,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001312,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 518,
+              "cache_creation_input_tokens": 11337,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.565970228,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 448,
+              "cache_creation_input_tokens": 8661,
+              "cache_read_input_tokens": 15791,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.527636302,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 325,
+              "cache_creation_input_tokens": 790,
+              "cache_read_input_tokens": 24452,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.002744211,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1099,
+              "cache_creation_input_tokens": 3787,
+              "cache_read_input_tokens": 25242,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.842080331,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 871,
+              "cache_creation_input_tokens": 2926,
+              "cache_read_input_tokens": 29029,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 34.876911345,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1654,
+              "cache_creation_input_tokens": 2893,
+              "cache_read_input_tokens": 31955,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.126497454,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1018,
+              "cache_creation_input_tokens": 1715,
+              "cache_read_input_tokens": 34848,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.824758513,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 79,
+              "cache_creation_input_tokens": 1156,
+              "cache_read_input_tokens": 36563,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.342599835,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1155,
+              "cache_creation_input_tokens": 360,
+              "cache_read_input_tokens": 37719,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 76.341650268,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 76,
+              "cache_creation_input_tokens": 1237,
+              "cache_read_input_tokens": 38079,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 78.935473981,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 891,
+              "cache_creation_input_tokens": 1112,
+              "cache_read_input_tokens": 39316,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.25102079,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 147,
+              "cache_creation_input_tokens": 1434,
+              "cache_read_input_tokens": 40428,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 92.00648276,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 118,
+              "cache_creation_input_tokens": 314,
+              "cache_read_input_tokens": 41862,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-compiler/src/elaborator/coercion.rs:1043 fn resolve_open_struct_fields, wado-compiler/src/elaborator/expr.rs:4288 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:5043 fn infer_struct_type_args, wado-compiler/src/elaborator/call.rs:888 fn resolve_args_against_params, wado-compiler/src/elaborator/coercion.rs:205 impl Evidence, wado-compiler/src/elaborator/coercion.rs:188 enum Evidence, wado-compiler/tests/fixtures/spec_types_inference.wado:27 test \"a struct literal's numeric literal answers last\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 11,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4230,
+              "limit": 330
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 17241
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_open_struct_fields|enum Evidence|fn of\\(value: &Expr|fn infer_struct_type_args",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 420
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 185,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3880
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 1000,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7574
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 5040,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7213
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4140,
+              "limit": 95
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5787
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^export fn run|^fn main",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 264
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/affine_assert_prints_moved.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 678
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "UseAfterMove|use_after_move",
+              "path": "wado-compiler/src",
+              "output_mode": "files_with_matches"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 114
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe1.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Lp<T> { a: List<T>, b: T }\nstruct Op<T> { a: Option<T>, b: T }\nstruct Fp<T> { f: fn(T) -> T, b: T }\n\nexport fn run() {\n    let p = Pair { a: 1 as i64, b: \"x\" };\n    let q = Lp { a: [\"s\"], b: 1 as i64 };\n    let r: Pair<i64> = Pair { a: 1, b: 2 };\n    let s = Op { a: null, b: 3 };\n    let s2 = Op { a: Option::<u8>::Some(1), b: 300 };\n    let f = Fp { f: |x| x + 1, b: 2 as i64 };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 17
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe1.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe1.wado`\n[00:00:00.5332] probe1.wado:7:36: error: type mismatch: expected 'i64', found 'String'\n[00:00:00.5333] probe1.wado:8:22: error: cannot use `String` where `i64` is expected: `i64` has no `From<String>`; write `i64::from(…)`\n[00:00:00.5334] probe1.wado:11:48: error: literal out of range for `u8`: 300\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 8,
+            "bytes": 516
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe1.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Lp<T> { a: List<T>, b: T }\nstruct Fp<T> { f: fn(T) -> T, b: T }\n\nfn id<X>(x: X) -> X { return x; }\nfn same<X>(x: X, y: X) -> X { return x; }\n\nexport fn run() {\n    let n = Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 1 as i64, b: 2 } };\n    let ni: i64 = n.a.a;\n    let m: Pair<i64> = id(Pair { a: 1, b: 2 });\n    let k = same(Pair { a: 1, b: 2 }, Pair { a: 3 as u8, b: 4 });\n    let ku: u8 = k.a;\n    let f = Fp { f: |x| x + 1, b: 2 as i64 };\n    let fi: i64 = f.b;\n    let l = Lp { a: [1, 2], b: 3 as i64 };\n    let li: i64 = l.a[0];\n    let t = Pair { a: [1, 2.5], b: [1 as f32, 2] };\n    let tf: f32 = t.a.0;\n    let o = Pair { a: { 1 }, b: 2 as i64 };\n    let oi: i64 = o.a;\n    let c = Pair { a: if true { 1 } else { 2 }, b: 2 as i64 };\n    let ci: i64 = c.a;\n    let neg = Pair { a: -1, b: 2 as i8 };\n    let ngi: i8 = neg.a;\n    println(`{ni} {m.a} {ku} {fi} {li} {tf} {oi} {ci} {ngi}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 17
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe1.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe1.wado`\n[00:00:00.0018] probe1.wado:20:23: error: parse error: implicit struct literal requires field syntax: { field: value }\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 9,
+            "bytes": 333
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe1.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Lp<T> { a: List<T>, b: T }\nstruct Fp<T> { f: fn(T) -> T, b: T }\n\nfn id<X>(x: X) -> X { return x; }\nfn same<X>(x: X, y: X) -> X { return x; }\n\nexport fn run() {\n    let n = Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 1 as i64, b: 2 } };\n    let ni: i64 = n.a.a;\n    let m: Pair<i64> = id(Pair { a: 1, b: 2 });\n    let k = same(Pair { a: 1, b: 2 }, Pair { a: 3 as u8, b: 4 });\n    let ku: u8 = k.a;\n    let f = Fp { f: |x| x + 1, b: 2 as i64 };\n    let fi: i64 = f.b;\n    let l = Lp { a: [1, 2], b: 3 as i64 };\n    let li: i64 = l.a[0];\n    let t = Pair { a: [1, 2.5], b: [1 as f32, 2] };\n    let tf: f32 = t.a.0;\n    let c = Pair { a: if true { 1 } else { 2 }, b: 2 as i64 };\n    let ci: i64 = c.a;\n    let neg = Pair { a: -1, b: 2 as i8 };\n    let ngi: i8 = neg.a;\n    println(`{ni} {m.a} {ku} {fi} {li} {tf} {ci} {ngi}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 17
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe1.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe1.wado`\n[00:00:00.5287] probe1.wado:24:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 10,
+            "bytes": 282
+          }
+        ],
+        "usage": {
+          "input_tokens": 24,
+          "output_tokens": 5794,
+          "cache_creation_input_tokens": 33624,
+          "cache_read_input_tokens": 302184,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001332,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 182,
+              "cache_creation_input_tokens": 10946,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.682066818,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 537,
+              "cache_creation_input_tokens": 6355,
+              "cache_read_input_tokens": 15400,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 9.203001474,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 328,
+              "cache_creation_input_tokens": 756,
+              "cache_read_input_tokens": 21755,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.553989254,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 248,
+              "cache_creation_input_tokens": 7717,
+              "cache_read_input_tokens": 22511,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.94587791,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1024,
+              "cache_creation_input_tokens": 2350,
+              "cache_read_input_tokens": 30228,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.894868872,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 76,
+              "cache_creation_input_tokens": 1154,
+              "cache_read_input_tokens": 32578,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.535436117,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 550,
+              "cache_creation_input_tokens": 397,
+              "cache_read_input_tokens": 33732,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.285874384,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 448,
+              "cache_creation_input_tokens": 611,
+              "cache_read_input_tokens": 34129,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.671093922,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1440,
+              "cache_creation_input_tokens": 760,
+              "cache_read_input_tokens": 34740,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.387041131,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 719,
+              "cache_creation_input_tokens": 1657,
+              "cache_read_input_tokens": 35500,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.344550735,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 242,
+              "cache_creation_input_tokens": 921,
+              "cache_read_input_tokens": 37157,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-compiler/src/elaborator/expr.rs:4350 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:4319 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:5011 fn meet_struct_field, wado-compiler/src/elaborator/call.rs:969 fn resolve_by_evidence, wado-compiler/src/elaborator/coercion.rs:377 struct OpenStructLiteral, wado-compiler/src/elaborator/expr.rs:5005 fn slot_field_types, wado-compiler/src/elaborator/expr.rs:655 struct ResolvedField, wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 16,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "resolve_open_struct_fields|infer_struct_type_args|resolve_by_evidence|enum Evidence",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1288
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4180,
+              "limit": 420
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 22084
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 180,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5351
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn settle_pending_literals|fn collecting_pending_literals|awaits_receiver",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 592
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 940,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 13059
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn meet_struct_field",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content",
+              "-A": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3790
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn param_still_open",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1681
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^\\s+(TupleLiteral|ArrayLiteral|ListLiteral|Paren|Block|StringLiteral|Template)\\b",
+              "path": "wado-compiler/src/ast.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 74
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/ast.rs",
+              "offset": 3440,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 5101
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 4565
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Box<T> { v: T }\nstruct Two<T, U> { t: T, u: U }\n\nfn mk() -> Option<Pair<i64>> {\n    return Option::Some(Pair { a: 1, b: 2 });\n}\n\nfn same<X>(a: X, b: X) -> X { return a; }\n\nfn take(p: Pair<i64>) -> i64 { return p.a; }\n\nfn main() {\n    let o = mk();\n    let p: Option<Box<i64>> = Option::Some(Box { v: 5 });\n    let q = same(Box { v: 1 }, Box { v: 2 as i64 });\n    let x: i64 = q.v;\n    let y: i64 = Box { v: 1 }.v + x;\n    let z = take(Pair { a: 1, b: 2 });\n    let w: Two<i64, u8> = Two { t: 1, u: 2 };\n    let l: List<Pair<i64>> = [Pair { a: 1, b: 2 }];\n    let s = Two { u: 1, t: Box { v: 2 } };\n    let s2: u8 = s.u;\n    println(`{x} {y} {z} {w.t} {l[0].a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 23
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/b.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nfn main() {\n    let a = Pair { a: 300, b: 1 as u8 };\n    let b = Pair { a: 1.5, b: 1 as i64 };\n    let c = Pair { a: 1 as i32, b: 2 as i64 };\n    let d = Pair { a: \"s\", b: 1 };\n    let e = Pair { b: 1 as i64, a: \"s\" };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 23
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Box<T> { v: T }\nstruct Two<T, U> { t: T, u: U }\n\nfn mk() -> Option<Pair<i64>> {\n    return Option::Some(Pair { a: 1, b: 2 });\n}\n\nfn same<X>(a: X, b: X) -> X { return a; }\n\nfn take(p: Pair<i64>) -> i64 { return p.a; }\n\nfn main() {\n    let o = mk();\n    let p: Option<Box<i64>> = Option::Some(Box { v: 5 });\n    let q = same(Box { v: 1 }, Box { v: 2 as i64 });\n    let x: i64 = q.v;\n    let y: i64 = Box { v: 1 }.v + x;\n    let z = take(Pair { a: 1, b: 2 });\n    let w: Two<i64, u8> = Two { t: 1, u: 2 };\n    let l: List<Pair<i64>> = [Pair { a: 1, b: 2 }];\n    let big: Pair<i64> = Pair { a: 5000000000, b: 2 };\n    println(`{x} {y} {z} {w.t} {l[0].a} {big.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/a.wado`\n[00:00:00.5229] tmp_review/a.wado:23:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 11,
+            "bytes": 294
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "println",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 331
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nstruct Pair<T> { a: T, b: T }\nstruct Box<T> { v: T }\nstruct Two<T, U> { t: T, u: U }\n\nfn mk() -> Option<Pair<i64>> {\n    return Option::Some(Pair { a: 1, b: 2 });\n}\n\nfn same<X>(a: X, b: X) -> X { return a; }\n\nfn take(p: Pair<i64>) -> i64 { return p.a; }\n\nexport fn run() with Stdout {\n    let o = mk();\n    let p: Option<Box<i64>> = Option::Some(Box { v: 5 });\n    let q = same(Box { v: 1 }, Box { v: 2 as i64 });\n    let x: i64 = q.v;\n    let y: i64 = Box { v: 1 }.v + x;\n    let z = take(Pair { a: 1, b: 2 });\n    let w: Two<i64, u8> = Two { t: 1, u: 2 };\n    let l: List<Pair<i64>> = [Pair { a: 1, b: 2 }];\n    let big: Pair<i64> = Pair { a: 5000000000, b: 2 };\n    println(`{x} {y} {z} {w.t} {l[0].a} {big.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 23
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^export fn run|^fn main",
+              "path": "wado-compiler/tests/fixtures/affine_closure_with_locals.wado",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 33
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/b.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nexport fn run() {\n    let a = Pair { a: 300, b: 1 as u8 };\n    let b = Pair { a: 1.5, b: 1 as i64 };\n    let c = Pair { a: 1 as i32, b: 2 as i64 };\n    let d = Pair { a: \"s\", b: 1 };\n    let e = Pair { b: 1 as i64, a: \"s\" };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/a.wado`\n[00:00:00.5671] tmp_review/a.wado:11:18: warning: parameter `b` is never used; name it `_b` if that is deliberate\n[00:00:00.5671] tmp_review/a.wado:16:9: warning: variable `o` is never used; name it `_o` if that is deliberate\n[00:00:00.5671] tmp_review/a.wado:17:9: warning: variable `p` is never used; name it `_p` if that is deliberate\n[00:00:00.5671] tmp_review/a.wado:20:9: warning: variable `y` is never used; name it `_y` if that is deliberate\n[00:00:00.5672] tmp_review/a.wado:21:9: warning: variable `z` is never used; name it `_z` if that is deliberate\n[00:00:00.5672] tmp_review/a.wado:22:9: warning: variable `w` is never used; name it `_w` if that is deliberate\n[00:00:00.5672] tmp_review/a.wado:23:9: warning: variable `l` is never used; name it `_l` if that is deliberate\n[00:00:00.5672] tmp_review/a.wado:24:9: warning: variable `big` is never used; name it `_big` if that is deliberate\n</stderr>\n<stdout>\n{x} {y} {z} {w.t} {l[0].a} {big.a}\n</stdout>",
+            "turn": 14,
+            "bytes": 1157
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/b.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/b.wado`\n[00:00:00.5746] tmp_review/b.wado:4:23: error: literal out of range for `u8`: 300\n[00:00:00.5746] tmp_review/b.wado:5:23: error: cannot use float literal '1.5' as integer (has a decimal point)\n[00:00:00.5747] tmp_review/b.wado:6:36: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.5747] tmp_review/b.wado:7:31: error: type mismatch: expected 'String', found 'i32'\n[00:00:00.5747] tmp_review/b.wado:8:36: error: type mismatch: expected 'i64', found 'String'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 15,
+            "bytes": 689
+          }
+        ],
+        "usage": {
+          "input_tokens": 34,
+          "output_tokens": 10131,
+          "cache_creation_input_tokens": 46297,
+          "cache_read_input_tokens": 571895,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001312,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 186,
+              "cache_creation_input_tokens": 11445,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.126603823,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 219,
+              "cache_creation_input_tokens": 768,
+              "cache_read_input_tokens": 15899,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.921869945,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 908,
+              "cache_creation_input_tokens": 10504,
+              "cache_read_input_tokens": 16667,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.628909434,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 1182,
+              "cache_read_input_tokens": 27171,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 17.6214904,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 348,
+              "cache_creation_input_tokens": 5072,
+              "cache_read_input_tokens": 28353,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 21.931287371,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1292,
+              "cache_creation_input_tokens": 2061,
+              "cache_read_input_tokens": 33425,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.091984818,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2702,
+              "cache_creation_input_tokens": 2067,
+              "cache_read_input_tokens": 35486,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.41893411,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 106,
+              "cache_creation_input_tokens": 2750,
+              "cache_read_input_tokens": 37553,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.729070158,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 990,
+              "cache_creation_input_tokens": 2525,
+              "cache_read_input_tokens": 40303,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 78.184031262,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1165,
+              "cache_creation_input_tokens": 3253,
+              "cache_read_input_tokens": 42828,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.848628033,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 652,
+              "cache_creation_input_tokens": 1247,
+              "cache_read_input_tokens": 46081,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.853203738,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 167,
+              "cache_creation_input_tokens": 866,
+              "cache_read_input_tokens": 47328,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.961260444,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 713,
+              "cache_creation_input_tokens": 333,
+              "cache_read_input_tokens": 48194,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 105.762189681,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 366,
+              "cache_creation_input_tokens": 796,
+              "cache_read_input_tokens": 48527,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 111.244388153,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 101,
+              "cache_creation_input_tokens": 980,
+              "cache_read_input_tokens": 49323,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 114.706473277,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 448,
+              "cache_read_input_tokens": 50303,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-compiler/src/elaborator/coercion.rs:1043 fn resolve_open_struct_fields, wado-compiler/src/elaborator/expr.rs:4288 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:5043 fn infer_struct_type_args, wado-compiler/src/elaborator/call.rs:888 fn resolve_args_against_params, wado-compiler/src/elaborator/expr.rs:1 , wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:51 test \"arithmetic on literals waits\", wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:69 fn bagged",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 12,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "deferred_fields|fn resolve_struct_literal|OpenStructLiteral \\{",
+              "path": "wado-compiler/src/elaborator/expr.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 285
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4230,
+              "limit": 210
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11119
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_open_struct_fields|fn resolve_by_evidence|fn evidence_of|enum Evidence",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 247
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/call.rs",
+              "offset": 940,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 4035
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 170,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 5673
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 1000,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 6058
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3360
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"check\"|\"test\" =>|Subcommand",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 599
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/check.rs",
+              "offset": 340,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 2579
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Wrap<T> { v: T }\nstruct Box2<T> { w: Wrap<T>, x: T }\n\nfn same<T>(a: T, b: T) -> T { return b; }\n\nexport fn run() with Stdout {\n    let p = Pair { a: 2, b: 1 as i64 };\n    let big: i64 = p.a + 5000000000;\n    println(`{big}`);\n    let q = Pair { a: 3000000000, b: 1 as i64 };\n    println(`{q.a}`);\n    let r = Box2 { w: Wrap { v: 7 }, x: 1 as i64 };\n    let rb: i64 = r.w.v + 5000000000;\n    println(`{rb}`);\n    let s = same(Pair { a: 1, b: 2 }, Pair { a: 3 as i64, b: 4 as i64 });\n    let sb: i64 = s.a + 5000000000;\n    println(`{sb}`);\n    let f = Pair { a: 1.5, b: 2.0 as f32 };\n    let ff: f32 = f.a;\n    println(`{ff}`);\n    let t = Pair { a: (1, 2), b: (3 as i64, 4 as u8) };\n    let tt: u8 = t.a.1;\n    println(`{tt}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 23
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/b.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nexport fn run() with Stdout {\n    let p = Pair { a: 300, b: 1 as u8 };\n    println(`{p.a}`);\n    let n = Pair { a: -1, b: 2 as u32 };\n    println(`{n.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/a.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/a.wado`\n[00:00:00.0021] tmp_review/a.wado:22:25: error: parse error: expected `)`, found `,`\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 8,
+            "bytes": 305
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Wrap<T> { v: T }\nstruct Box2<T> { w: Wrap<T>, x: T }\n\nfn same<T>(a: T, b: T) -> T { return b; }\n\nexport fn run() with Stdout {\n    let p = Pair { a: 2, b: 1 as i64 };\n    let big: i64 = p.a + 5000000000;\n    println(`{big}`);\n    let q = Pair { a: 3000000000, b: 1 as i64 };\n    println(`{q.a}`);\n    let r = Box2 { w: Wrap { v: 7 }, x: 1 as i64 };\n    let rb: i64 = r.w.v + 5000000000;\n    println(`{rb}`);\n    let s = same(Pair { a: 1, b: 2 }, Pair { a: 3 as i64, b: 4 as i64 });\n    let sb: i64 = s.a + 5000000000;\n    println(`{sb}`);\n    let f = Pair { a: 1.5, b: 2.0 as f32 };\n    let ff: f32 = f.a;\n    println(`{ff}`);\n    let x = Pair { a: 300, b: 1 as u8 };\n    println(`{x.a}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/a.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/a.wado`\n[00:00:00.5245] tmp_review/a.wado:7:22: error: no effect named 'Stdout' is in scope\n[00:00:00.5336] tmp_review/a.wado:10:5: error: unknown function 'println'\n[00:00:00.5336] tmp_review/a.wado:12:5: error: unknown function 'println'\n[00:00:00.5337] tmp_review/a.wado:15:5: error: unknown function 'println'\n[00:00:00.5338] tmp_review/a.wado:18:5: error: unknown function 'println'\n[00:00:00.5338] tmp_review/a.wado:21:5: error: unknown function 'println'\n[00:00:00.5338] tmp_review/a.wado:22:23: error: literal out of range for `u8`: 300\n[00:00:00.5338] tmp_review/a.wado:23:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 9,
+            "bytes": 831
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^use .*println",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 329
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "tmp_review/a.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nstruct Pair<T> { a: T, b: T }\nstruct Wrap<T> { v: T }\nstruct Box2<T> { w: Wrap<T>, x: T }\nstruct Def<T> { a: T, b: T, c: i32 = 9 }\n\nfn same<T>(a: T, b: T) -> T { return b; }\nfn mk() -> Pair<i64> { return Pair { a: 1, b: 2 }; }\n\nexport fn run() with Stdout {\n    let p = Pair { a: 2, b: 1 as i64 };\n    let big: i64 = p.a + 5000000000;\n    println(`{big}`);\n    let q = Pair { a: 3000000000, b: 1 as i64 };\n    println(`{q.a}`);\n    let r = Box2 { w: Wrap { v: 7 }, x: 1 as i64 };\n    let rb: i64 = r.w.v + 5000000000;\n    println(`{rb}`);\n    let s = same(Pair { a: 1, b: 2 }, Pair { a: 3 as i64, b: 4 as i64 });\n    let sb: i64 = s.a + 5000000000;\n    println(`{sb}`);\n    let f = Pair { a: 1.5, b: 2.0 as f32 };\n    let ff: f32 = f.a;\n    println(`{ff}`);\n    let base = Pair { a: 1 as i64, b: 2 as i64 };\n    let sp = Pair { ..base, a: 4000000000 };\n    println(`{sp.a}`);\n    let d = Def { a: 5000000000, b: 1 as i64 };\n    println(`{d.a} {d.c}`);\n    let m = mk();\n    println(`{m.a}`);\n    let e: Pair<u64> = Pair { a: 1, b: 2 };\n    println(`{e.a}`);\n    let u = Pair { a: Wrap { v: 1 }, b: Wrap { v: 2 as u8 } };\n    let uu: u8 = u.a.v;\n    println(`{uu}`);\n    let l = Pair { a: [1, 2], b: [3 as i64] };\n    let ll: i64 = l.a[1] + 5000000000;\n    println(`{ll}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "tmp_review/a.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run tmp_review/a.wado`\n[00:00:00.5904] tmp_review/a.wado:38:23: error: type mismatch: expected '[i64]', found '[i32, i32]'\n[00:00:00.5904] tmp_review/a.wado:39:19: error: tuple index 1 out of bounds, tuple has 1 elements\n[00:00:00.5904] tmp_review/a.wado:39:28: error: literal out of range for `i32`: 5000000000\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 11,
+            "bytes": 509
+          }
+        ],
+        "usage": {
+          "input_tokens": 26,
+          "output_tokens": 5937,
+          "cache_creation_input_tokens": 31388,
+          "cache_read_input_tokens": 297775,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001432,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 414,
+              "cache_creation_input_tokens": 11024,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.233671281,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 541,
+              "cache_read_input_tokens": 15478,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.216501491,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 346,
+              "cache_creation_input_tokens": 4168,
+              "cache_read_input_tokens": 16019,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.999563667,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 326,
+              "cache_creation_input_tokens": 475,
+              "cache_read_input_tokens": 20187,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.35481,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 907,
+              "cache_creation_input_tokens": 6675,
+              "cache_read_input_tokens": 20662,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 25.403621068,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 690,
+              "cache_creation_input_tokens": 2439,
+              "cache_read_input_tokens": 27337,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.472488364,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 103,
+              "cache_creation_input_tokens": 977,
+              "cache_read_input_tokens": 29776,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.14847663,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 909,
+              "cache_creation_input_tokens": 1010,
+              "cache_read_input_tokens": 30753,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 45.944631568,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 626,
+              "cache_creation_input_tokens": 1167,
+              "cache_read_input_tokens": 31763,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.273607315,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 192,
+              "cache_creation_input_tokens": 1104,
+              "cache_read_input_tokens": 32930,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.315353803,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1136,
+              "cache_creation_input_tokens": 348,
+              "cache_read_input_tokens": 34034,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 66.107690335,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 177,
+              "cache_creation_input_tokens": 1460,
+              "cache_read_input_tokens": 34382,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-compiler/src/elaborator/expr.rs:4444 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:4538 fn resolve_struct_literal, wado-compiler/src/elaborator/expr.rs:4479 fn resolve_struct_literal, wado-compiler/src/elaborator/call.rs:1 , wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 10,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4142,
+              "limit": 300
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 16678
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_open_struct_fields|fn resolve_by_evidence|fn evidence_rank|fn meet_struct_field",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 300
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/coercion.rs",
+              "offset": 960,
+              "limit": 135
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6708
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/call.rs",
+              "offset": 900,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7847
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "OpenStructLiteral|fn infer_struct_type_args",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 658
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4440,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 12704
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 5000,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 10181
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_a.wado",
+              "content": "struct Pair<T> { a: T, b: T }\nstruct Opt<T> { a: Option<T>, b: T }\n\nfn f<T>(p: Pair<T>, t: T) -> T { return p.a; }\n\nexport fn run() {\n    let p1 = Pair { a: 1 + 2, b: 3 as i64 };\n    let x1: i64 = p1.a;\n    let p2 = f(Pair { a: 1, b: 2 }, 3 as i64);\n    let x2: i64 = p2;\n    let p3: Pair<i64> = Pair { a: 1, b: 2 };\n    let p4 = Pair { a: -1, b: 2 as i64 };\n    let x4: i64 = p4.a;\n    let p5 = Opt { a: null, b: 1 as i64 };\n    let p6 = Pair { a: 1 << 2, b: 3 as i64 };\n    let x6: i64 = p6.a;\n    let p7 = Pair { a: [1, 2], b: [3 as i64] };\n    let x7: List<i64> = p7.a;\n    let p8 = Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 3 as u8, b: 4 } };\n    let x8: u8 = p8.a.a;\n    println(`{x1} {x2} {x4} {x6} {x8}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 18
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_b.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nexport fn run() {\n    let _a = Pair { a: \"x\", b: 1 };\n    let _b = Pair { a: 1, b: \"x\" };\n    let _c = Pair { a: -1, b: 2 as u8 };\n    let _d: Pair<u8> = Pair { a: 300, b: 1 };\n    let _e = Pair { a: 1 + 2, b: \"x\" };\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 18
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_a.wado`\n[00:00:00.5751] probe_a.wado:17:24: error: type mismatch: expected '[i64]', found '[i32, i32]'\n[00:00:00.5751] probe_a.wado:18:25: error: type mismatch: expected 'List<i64>', found '[i64]'\n[00:00:00.5752] probe_a.wado:21:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 7,
+            "bytes": 473
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_b.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_b.wado`\n[00:00:00.5695] probe_b.wado:4:32: error: type mismatch: expected 'String', found 'i32'\n[00:00:00.5696] probe_b.wado:5:24: error: type mismatch: expected 'String', found 'i32'\n[00:00:00.5697] probe_b.wado:6:24: error: literal out of range for `u8`: -1\n[00:00:00.5697] probe_b.wado:7:34: error: literal out of range for `u8`: 300\n[00:00:00.5697] probe_b.wado:8:24: error: type mismatch: expected 'String', found 'i32'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 7,
+            "bytes": 632
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^use .*println|println",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 331
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_a.wado",
+              "content": "use { println } from \"core:cli\";\n\nstruct Pair<T> { a: T, b: T }\nstruct Opt<T> { a: Option<T>, b: T }\n\nfn f<T>(p: Pair<T>, t: T) -> T { return p.a; }\n\nexport fn run() {\n    let p1 = Pair { a: 1 + 2, b: 3 as i64 };\n    let x1: i64 = p1.a;\n    let p2 = f(Pair { a: 1, b: 2 }, 3 as i64);\n    let x2: i64 = p2;\n    let p3: Pair<i64> = Pair { a: 1, b: 2 };\n    let p4 = Pair { a: -1, b: 2 as i64 };\n    let x4: i64 = p4.a;\n    let p5 = Opt { a: null, b: 1 as i64 };\n    let p6 = Pair { a: 1 << 40, b: 3 as i64 };\n    let x6: i64 = p6.a;\n    let x7: u8 = Pair { a: 200, b: 3 }.b;\n    let p8 = Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 3 as u8, b: 4 } };\n    let x8: u8 = p8.a.a;\n    let x9: i64 = f(Pair { a: 1 + 1, b: 2 }, 3 as i64);\n    println(`{x1} {x2} {p3.a} {x4} {x6} {x7} {x8} {x9}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 18
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_a.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_a.wado`\n[00:00:00.6095] probe_a.wado:6:21: warning: parameter `t` is never used; name it `_t` if that is deliberate\n[00:00:00.6096] probe_a.wado:10:9: warning: variable `x1` is never used; name it `_x1` if that is deliberate\n[00:00:00.6096] probe_a.wado:12:9: warning: variable `x2` is never used; name it `_x2` if that is deliberate\n[00:00:00.6096] probe_a.wado:13:9: warning: variable `p3` is never used; name it `_p3` if that is deliberate\n[00:00:00.6096] probe_a.wado:15:9: warning: variable `x4` is never used; name it `_x4` if that is deliberate\n[00:00:00.6096] probe_a.wado:16:9: warning: variable `p5` is never used; name it `_p5` if that is deliberate\n[00:00:00.6096] probe_a.wado:18:9: warning: variable `x6` is never used; name it `_x6` if that is deliberate\n[00:00:00.6096] probe_a.wado:19:9: warning: variable `x7` is never used; name it `_x7` if that is deliberate\n[00:00:00.6096] probe_a.wado:21:9: warning: variable `x8` is never used; name it `_x8` if that is deliberate\n[00:00:00.6096] probe_a.wado:22:9: warning: variable `x9` is never used; name it `_x9` if that is deliberate\n[00:00:00.6310] probe_a.wado:23:5: error: missing effect 'Stdout' required by 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 9,
+            "bytes": 1392
+          }
+        ],
+        "usage": {
+          "input_tokens": 22,
+          "output_tokens": 5242,
+          "cache_creation_input_tokens": 39409,
+          "cache_read_input_tokens": 287930,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001272,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 11923,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.996488243,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 146,
+              "cache_creation_input_tokens": 6242,
+              "cache_read_input_tokens": 16377,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.821147952,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 217,
+              "cache_creation_input_tokens": 300,
+              "cache_read_input_tokens": 22619,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.690141154,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 125,
+              "cache_creation_input_tokens": 5883,
+              "cache_read_input_tokens": 22919,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.041074028,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 219,
+              "cache_creation_input_tokens": 453,
+              "cache_read_input_tokens": 28802,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.810096158,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3065,
+              "cache_creation_input_tokens": 8742,
+              "cache_read_input_tokens": 29255,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.987132418,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 222,
+              "cache_creation_input_tokens": 3141,
+              "cache_read_input_tokens": 37997,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.431258677,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 257,
+              "cache_creation_input_tokens": 835,
+              "cache_read_input_tokens": 41138,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.017512787,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 754,
+              "cache_creation_input_tokens": 423,
+              "cache_read_input_tokens": 41973,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 63.742412229,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 74,
+              "cache_creation_input_tokens": 1467,
+              "cache_read_input_tokens": 42396,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-compiler/src/elaborator/coercion.rs:1094 fn settle_pending_literals, wado-compiler/src/elaborator/expr.rs:4082 fn resolve_struct_literal, wado-compiler/tests/fixtures/error_struct_literal_numeric_literal_answers_last.wado:1 , wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:28 test \"a string at a newtype\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:81 test \"beside a pack, a closure and a base\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:39 test \"a literal nested in the field waits\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:95 test \"as an argument, a receiver and an element\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:29 test \"a sibling inside the field's own value settles it\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:67 test \"a written `_` waits\"",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/elaborator/expr.rs",
+            "summary": "An anonymous struct literal settles its numeric fields to the `i32` default as soon as it is read, so the PR's fix does not reach a literal nested in an anonymous shape: `Pair { a: { v: 1 }, b: { v: 2 as i64 } }` is still refused.",
+            "detail": "`resolve_anonymous_struct_literal` reads each field with no expected type (`resolve_expr(&field.value, ctx, None)`). It then calls `run_obligations()` and `settle_pending_selections(Undecided::Wait)`, and then `closes_open_vars` closes every variable still open before the shape is interned. A numeric literal in an anonymous literal's field is therefore fixed to `i32` before any sibling or surrounding context can answer it. This PR says a field literal should \"answer last\", as an argument does in `f(2, 1 as i64)`, and makes that work for named literals. Running the merged compiler on this program shows the anonymous case still fails:\n```\nstruct Pair<T> { a: T, b: T }\nlet m = Pair { a: { v: 1 }, b: { v: 2 as i64 } };\n```\nIt reports `type mismatch: expected '{ v: i64 }', found '{ v: i32 }'`. Its plain-literal twin `Pair { a: 2, b: 1 as i64 }`, which this PR's fixture tests, is accepted. Two more inputs show the same early default:\n- `take({ a: 1 }.a, 2 as i64)` with `take<T>(a: T, b: T) -> T` is refused. It also reports the mismatch twice (at 10:35 and 10:18).\n- `{ a: 1 }.a + (3 as i64)` fails with `expected 'i32', found 'i64'`.\n\nThe cause is that the shape is closed right away rather than waiting in the enclosing collection. This may be a known limitation of anonymous shapes rather than something this PR broke, but it goes against the PR's stated rule, and no fixture covers it.",
+            "line": 0
+          }
+        ],
+        "turns": 7,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "struct ResolvedField|fn closes_open_vars|fn settle_pending_selections",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 6827
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn resolve_struct_literal|fn resolve_generic_struct_literal|literal_waits|fn own_type_rank|fn read_order|by how much",
+              "path": "wado-compiler/src/elaborator",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 84
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/elaborator/expr.rs",
+              "offset": 4112,
+              "limit": 490
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 26139
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "check.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nfn take<T>(a: T, b: T) -> T { return b; }\n\nexport fn run() {\n    let p = { a: 2, b: 1 as i64 };\n    let q = { x: 1, y: [1, 2], z: null as Option<i32> };\n    let s = { inner: { a: 1 } };\n    let t = { a: [1, 2] };\n    let w: i64 = take({ a: 1 }.a, 2 as i64);\n    let u = Pair { a: { v: 1 }, b: { v: 2 } };\n    let n = { n: (1, 2) };\n    let k = { a: 1 }.a + (3 as i64);\n    println(`{p.a} {q.x} {s.inner.a} {t.a[0]} {w} {u.a.v} {n.n.0} {k}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 16
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "check.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run check.wado`\n[00:00:00.0018] check.wado:12:20: error: parse error: expected `)`, found `,`\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 4,
+            "bytes": 291
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "check.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nfn take<T>(a: T, b: T) -> T { return b; }\n\nexport fn run() {\n    let p = { a: 2, b: 1 as i64 };\n    let q = { x: 1, y: [1, 2], z: null as Option<i32> };\n    let s = { inner: { a: 1 } };\n    let t = { a: [1, 2] };\n    let w: i64 = take({ a: 1 }.a, 2 as i64);\n    let u = Pair { a: { v: 1 }, b: { v: 2 } };\n    let k = { a: 1 }.a + (3 as i64);\n    let m = Pair { a: { v: 1 }, b: { v: 2 as i64 } };\n    println(`{p.a} {q.x} {s.inner.a} {t.a[0]} {w} {u.a.v} {k} {m.a.v}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 16
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "check.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run check.wado`\n[00:00:00.5687] check.wado:7:35: error: cannot cast 'Option<!>' to 'Option<i32>': the two types share no representation; `as` reinterprets only across a newtype boundary\n[00:00:00.5689] check.wado:10:35: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.5689] check.wado:10:18: error: type mismatch: expected 'i64', found 'i32'\n[00:00:00.5690] check.wado:12:13: error: type mismatch: expected 'i32', found 'i64'\n[00:00:00.5690] check.wado:13:23: error: type mismatch: expected '{ v: i64 }', found '{ v: i32 }'\n[00:00:00.5691] check.wado:14:5: error: unknown function 'println'\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 5,
+            "bytes": 800
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "check.wado",
+              "content": "struct Pair<T> { a: T, b: T }\n\nfn g(p: { a: i64 }) -> i64 { return p.a; }\n\nfn f<T>(a: T, b: T) -> T { return b; }\n\nexport fn run() {\n    let p: { a: i64 } = { a: 1 };\n    let q: { a: Option<i32> } = { a: null };\n    let r: { a: List<i32> } = { a: [] };\n    let x = g({ a: 5 });\n    let m = f({ v: 1 }, { v: 2 as i64 });\n    assert p.a == 1 && x == 5;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 16
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "check.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run check.wado`\n[00:00:00.0017] check.wado:3:9: error: parse error: expected identifier, found `{`\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 6,
+            "bytes": 296
+          }
+        ],
+        "usage": {
+          "input_tokens": 16,
+          "output_tokens": 3996,
+          "cache_creation_input_tokens": 26966,
+          "cache_read_input_tokens": 144891,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001482,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 435,
+              "cache_creation_input_tokens": 10630,
+              "cache_read_input_tokens": 4454,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.261393345,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 237,
+              "cache_creation_input_tokens": 3471,
+              "cache_read_input_tokens": 15084,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.667774367,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 284,
+              "cache_read_input_tokens": 18555,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.776509194,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 675,
+              "cache_creation_input_tokens": 9580,
+              "cache_read_input_tokens": 18839,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.058382747,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 508,
+              "cache_creation_input_tokens": 877,
+              "cache_read_input_tokens": 28419,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.876204949,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 974,
+              "cache_creation_input_tokens": 948,
+              "cache_read_input_tokens": 29296,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.982324815,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1056,
+              "cache_creation_input_tokens": 1176,
+              "cache_read_input_tokens": 30244,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-compiler/src/elaborator/expr.rs:4684 fn resolve_anonymous_struct_literal, wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:58 test \"a parameter the fields leave out does not stop it\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:107 test \"with nothing to settle it, the default answers\", wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:43 test \"a null\", wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:71 test \"a sequence literal several `From`s could build\", wado-compiler/tests/fixtures/spec_types_inference.wado:20 test \"a value with a type of its own is read first\", wado-compiler/tests/fixtures/struct_literal_numeric_literal_answers_last.wado:74 test \"a default reads the settled type\", wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:51 test \"a literal converted to the element\", wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:59 impl From<Array<i32>> for Bag<i32>, wado-compiler/tests/fixtures/infer_literal_reads_typed_siblings_first.wado:63 impl From<Array<String>> for Bag<bool>, wado-compiler/tests/fixtures/error_struct_literal_slot_disagreement.wado:1 , wado-compiler/tests/fixtures/resource_copy_out_of_reference_error.wado:9 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-compiler/src/elaborator/expr.rs",
+        "summary": "An anonymous struct literal settles its numeric fields to the `i32` default as soon as it is read, so the PR's fix does not reach a literal nested in an anonymous shape: `Pair { a: { v: 1 }, b: { v: 2 as i64 } }` is still refused.",
+        "detail": "`resolve_anonymous_struct_literal` reads each field with no expected type (`resolve_expr(&field.value, ctx, None)`). It then calls `run_obligations()` and `settle_pending_selections(Undecided::Wait)`. After that, `closes_open_vars` closes every variable still open before the shape is interned. A numeric literal in an anonymous literal's field is therefore fixed to `i32` before any sibling or surrounding context can answer it.\n\nThe PR says a field literal should \"answer last\", as an argument does in `f(2, 1 as i64)`, and it makes that work for named struct literals only. Example:\n```\nstruct Pair<T> { a: T, b: T }\nlet m = Pair { a: { v: 1 }, b: { v: 2 as i64 } };\n```\nThis reports `type mismatch: expected '{ v: i64 }', found '{ v: i32 }'`, while the plain-literal twin `Pair { a: 2, b: 1 as i64 }` is accepted.\n\nThe same early default shows in two more inputs:\n- `take({ a: 1 }.a, 2 as i64)` with `take<T>(a: T, b: T) -> T` is refused, and the mismatch is reported twice.\n- `{ a: 1 }.a + (3 as i64)` fails with `expected 'i32', found 'i64'`.\n\nThe shape is closed at once instead of waiting in the enclosing collection. This goes against the PR's stated rule, and no fixture covers it.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 10809,
+    "output_tokens": 216,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
