@@ -1,0 +1,4944 @@
+{
+  "base": "5e92fe2ccba675b7118c8e69bd569a942a7c220e",
+  "reviewer": "claude-opus-5-5",
+  "reporter": "claude-haiku-5-5",
+  "run": true,
+  "reviewers": 20,
+  "max_turns": 40,
+  "effort": "medium",
+  "result": {
+    "findings": [
+      {
+        "file": "wado-compiler/src/niri/frame.rs",
+        "summary": "`try_entry_region_fold` drops a region's writes to an outer local even when a reference taken earlier still reads that local, so a later read through the reference sees the old value.",
+        "detail": "A fold of a region that writes outer locals is refused in only three cases. The first is when the local's type names storage elsewhere. The second is when the walker has a live place alias recorded for it (`alias_involves`). The third is when `read_outside` / `reads_live_outside` (rewrite.rs) finds a later read that names it.\n\nThat last check counts only `Local` nodes or promoted operands that name the local directly. Under `Dropped::Writes` it also treats a later assignment `x = …` as hiding the local. A read through an alias is therefore invisible to it. Such a read can be `*r` for a reference made before the region, like `let r = &c;`, or a callee given `&c`. `r`'s type is a reference, but `c`'s type is `i32`. If the walker has no place alias recorded for `r`, the region is replaced by its constant and its writes to `c` are lost.\n\nThe merged tree, run with `wado run`, shows this: `fn a() -> String { let mut c = 10; let r = &c; let t = `${bump(&mut c)}+${bump(&mut c)}`; return `${t} ${peek(r)}`; }`. Here `bump(n: &mut i32)` does `*n += 1; return *n;` and `peek(p: &i32)` returns `*p`. It prints `11+12 10` instead of `11+12 12`.\n\nBefore the change, any outer write refused the region fold (`RegionRefusal::OuterWrite`). The new seeded path's only aliasing guard is the walker's alias map. The fold should also be refused for an address-taken or referenced local: check `address_taken_locals`, or any `Ref`/`MutRef` of the local elsewhere in the body.",
+        "line": 1615
+      }
+    ],
+    "turns": 1,
+    "calls": [],
+    "usage": {
+      "input_tokens": 2277,
+      "output_tokens": 766,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "long_prompts": null
+    },
+    "requests": [],
+    "error": null,
+    "focus": "",
+    "searches": [
+      {
+        "findings": [],
+        "turns": 26,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|fn try_region_fold|region_misses",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 783
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 40,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 8247
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 240,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2660
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 8980
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Assign \\{",
+              "path": "wado-compiler/src/nir.rs",
+              "output_mode": "content",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "^\\s+Assign \\{|CompoundAssign",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 6,
+              "head_limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 3407
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Assign \\{$",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "glob": "**/{nir,body,arena}*.rs",
+              "-A": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2433
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn named_local",
+              "path": "wado-compiler/src/niri",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1597
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 700,
+              "limit": 130
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 6949
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 3869
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "names_elsewhere|writable_reference|outer_writes",
+              "path": "wado-compiler/src/niri/region.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2555
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/region.rs",
+              "offset": 200,
+              "limit": 105
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 5429
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "step_budget =|refundable_steps|run_depth|call_misses\\.push|fn attempt|\\.attempt\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 1534
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 760,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 7019
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1415,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 10689
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.charge\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 983
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Interpreter::new|set_step_budget",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 703
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 170,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 7103
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_local\\(|fn binds_local_read_outside|read_outside\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 1659
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 690,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 2649
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1455,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 1125
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "lends_array|LentArrays",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 887
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 1,
+              "limit": 700
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 31204
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn array_\\w+\\(\\w+: &mut",
+              "path": "wado-compiler/lib",
+              "output_mode": "content",
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn array_[a-z_]+(<[^>]*>)?\\(",
+              "output_mode": "content",
+              "glob": "*.wado",
+              "head_limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 3908
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn a(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut r = 0;\n    if c {\n        let found = scan: {\n            while i < s.len() {\n                if s.byte_at(i) == b'\"' {\n                    break scan: true;\n                }\n                i += 1;\n            }\n            false\n        };\n        r = if found { 1 } else { 0 };\n    }\n    return r * 100 + i;\n}\n\n#[inline(never)]\nfn b(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let found = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    let mut k = 0;\n    while k < 1 {\n        k += 1;\n        if c {\n            return i;\n        }\n        i = 9;\n    }\n    return if found { i + 50 } else { -1 };\n}\n\n#[inline(never)]\nfn d(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let found = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    let y = match c {\n        true => i,\n        false => { i = 5; i },\n    };\n    return if found { y } else { -1 };\n}\n\nexport fn run() with Stdout {\n    println(`${a(builtin::black_box(true))} ${a(builtin::black_box(false))}`);\n    println(`${b(builtin::black_box(true))} ${b(builtin::black_box(false))}`);\n    println(`${d(builtin::black_box(true))} ${d(builtin::black_box(false))}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "probe_region.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 probe_region.wado`\n</stderr>\n<stdout>\n102 0\n2 59\n2 5\n</stdout>",
+            "turn": 23,
+            "bytes": 239
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn bump(p: &mut i32) -> i32 {\n    *p += 10;\n    return *p;\n}\n\n#[inline(never)]\nfn a(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let p = &mut i;\n    let found = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    let q = bump(p);\n    return if found { q } else { -1 };\n}\n\n#[inline(never)]\nfn e(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut n = 0;\n    let found = scan: {\n        while i < s.len() {\n            n += 1;\n            if s.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    i = 0;\n    return if found { n + i } else { -1 };\n}\n\nexport fn run() with Stdout {\n    println(`${a(builtin::black_box(true))}`);\n    println(`${e(builtin::black_box(true))}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "probe_region.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 probe_region.wado`\n[00:00:00.5250] probe_region.wado:13:9: error: a variable cannot hold a `&mut i32`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; make the value a cell where it is owned, `Shared::new(value)`, and hold the cell\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 24,
+            "bytes": 562
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn e(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut n = 0;\n    let found = scan: {\n        while i < s.len() {\n            n += 1;\n            if s.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    i = 0;\n    return if found { n + i } else { -1 };\n}\n\n#[inline(never)]\nfn f(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut total = 0;\n    outer: {\n        let found = scan: {\n            while i < s.len() {\n                if s.byte_at(i) == b'\"' {\n                    break scan: true;\n                }\n                i += 1;\n            }\n            false\n        };\n        total = if found { 1 } else { 2 };\n        if c {\n            break outer;\n        }\n        i = 40;\n    }\n    return total * 1000 + i;\n}\n\nexport fn run() with Stdout {\n    println(`${e(builtin::black_box(true))}`);\n    println(`${f(builtin::black_box(true))} ${f(builtin::black_box(false))}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 25,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "probe_region.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 probe_region.wado`\n[00:00:00.5301] probe_region.wado:4:6: warning: parameter `c` is never used; name it `_c` if that is deliberate\n</stderr>\n<stdout>\n3\n1002 1040\n</stdout>",
+            "turn": 25,
+            "bytes": 348
+          }
+        ],
+        "usage": {
+          "input_tokens": 54,
+          "output_tokens": 17225,
+          "cache_creation_input_tokens": 81668,
+          "cache_read_input_tokens": 1153807,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001473,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1620,
+              "cache_creation_input_tokens": 16591,
+              "cache_read_input_tokens": 0,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.534416006,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 2004,
+              "cache_read_input_tokens": 16591,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.434777962,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 146,
+              "cache_creation_input_tokens": 4363,
+              "cache_read_input_tokens": 18595,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.804029615,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 943,
+              "cache_creation_input_tokens": 3992,
+              "cache_read_input_tokens": 22958,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.200449273,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 952,
+              "cache_read_input_tokens": 26950,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.707559151,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 164,
+              "cache_creation_input_tokens": 1954,
+              "cache_read_input_tokens": 27902,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.845165001,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 184,
+              "cache_creation_input_tokens": 1320,
+              "cache_read_input_tokens": 29856,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 44.578886488,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 321,
+              "cache_creation_input_tokens": 932,
+              "cache_read_input_tokens": 31176,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.901427325,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 193,
+              "cache_creation_input_tokens": 2774,
+              "cache_read_input_tokens": 32108,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 52.769905896,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 500,
+              "cache_creation_input_tokens": 1719,
+              "cache_read_input_tokens": 34882,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 59.128902427,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 107,
+              "cache_creation_input_tokens": 1498,
+              "cache_read_input_tokens": 36601,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.47428013,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 833,
+              "cache_creation_input_tokens": 1979,
+              "cache_read_input_tokens": 38099,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 71.064238068,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 1562,
+              "cache_read_input_tokens": 40078,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.955865393,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 532,
+              "cache_creation_input_tokens": 7107,
+              "cache_read_input_tokens": 41640,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.766541275,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 279,
+              "cache_creation_input_tokens": 1018,
+              "cache_read_input_tokens": 48747,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.997704245,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 592,
+              "cache_read_input_tokens": 49765,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.326512224,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 641,
+              "cache_creation_input_tokens": 3121,
+              "cache_read_input_tokens": 50357,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.993868062,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 218,
+              "cache_creation_input_tokens": 1391,
+              "cache_read_input_tokens": 53478,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 99.210438448,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1432,
+              "cache_creation_input_tokens": 1809,
+              "cache_read_input_tokens": 54869,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 115.765955198,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 112,
+              "cache_creation_input_tokens": 1884,
+              "cache_read_input_tokens": 56678,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 118.200937182,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4900,
+              "cache_creation_input_tokens": 12134,
+              "cache_read_input_tokens": 58562,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 172.362359295,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 144,
+              "cache_creation_input_tokens": 4909,
+              "cache_read_input_tokens": 70696,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 177.711022782,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1235,
+              "cache_creation_input_tokens": 2128,
+              "cache_read_input_tokens": 75605,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 191.458801473,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1260,
+              "cache_creation_input_tokens": 1423,
+              "cache_read_input_tokens": 77733,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 205.692707208,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 710,
+              "cache_creation_input_tokens": 1569,
+              "cache_read_input_tokens": 79156,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 213.682269929,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 51,
+              "cache_creation_input_tokens": 943,
+              "cache_read_input_tokens": 80725,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 1: wado-compiler/src/niri/frame.rs:1598 fn try_entry_region_fold, wado-compiler/src/optimize/load_reuse.rs:668 fn lends_array, wado-compiler/src/niri/frame.rs:1719 fn attempt, wado-compiler/src/niri/rewrite.rs:1545 fn reads_live_outside, wado-compiler/src/niri/frame.rs:1641 fn run_region, wado-compiler/src/niri/rewrite.rs:1496 fn read_outside, wado-compiler/src/niri/rewrite.rs:1476 enum Dropped, wado-compiler/src/optimize/load_reuse.rs:45 enum LentArrays, wado-compiler/src/niri/rewrite.rs:1487 fn assigned_local, wado-compiler/src/niri.rs:688 struct Interpreter, wado-compiler/src/niri/region.rs:350 struct OuterWrite, wado-compiler/src/niri.rs:198 const MAX_REFUNDED_STEPS, wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:71 fn report_quote",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [
+          {
+            "file": "wado-compiler/src/niri/frame.rs",
+            "summary": "`try_entry_region_fold` drops a region's writes to an outer local even when a reference taken earlier still reads that local, so a later read through the reference sees the old value.",
+            "detail": "Folding a region that writes outer locals is refused in only three cases: the local's type names storage elsewhere, the walker has a live place alias recorded for it (`alias_involves`), or `read_outside` finds a later `Local` node naming it. A read through a reference made before the region, such as `let r = &c;`, passes all three. `r`'s type is a reference, but `c`'s type is `i32`, and the read `peek(r)` never names `c`. If the walker has no place alias recorded for `r`, the region is replaced by its constant and its writes to `c` are lost. I ran this through `wado run` on the merged tree:\n```\nfn a() -> String { let mut c = 10; let r = &c; let t = `${bump(&mut c)}+${bump(&mut c)}`; return `${t} ${peek(r)}`; }\n```\nwhere `bump(n: &mut i32)` does `*n += 1; return *n;` and `peek(p: &i32)` returns `*p`. It prints `11+12 10`; the expected output is `11+12 12`. I did not run the code from before this change, so I have not confirmed that this change caused it. Still, before the change any outer write refused the region fold (`RegionRefusal::OuterWrite`), and the new seeded path's only aliasing guard is the walker's alias map. A fix would refuse the fold for an address-taken or referenced local (check `address_taken_locals`, or any `Ref`/`MutRef` of the local elsewhere in the body), not only for a local whose type is a reference.",
+            "line": 0
+          },
+          {
+            "file": "wado-compiler/src/niri/rewrite.rs",
+            "summary": "`reads_live_outside` with `Dropped::Writes` treats a later assignment as hiding the local, but it only looks for reads that name the local directly, so a read through a reference after the assignment point is not seen.",
+            "detail": "Under `Dropped::Writes`, a statement `x = …` after the folded node removes `x` from `live`, and `node_reads_any_of` counts only `Local` nodes or promoted operands that name `x`. A read through an alias such as `*r` (or a callee given `&x`) is invisible here. So the check `try_entry_region_fold` relies on ('nothing outside reads a written local') does not hold once a reference to the local exists, as the `peek(r)` run in the other finding shows (`10` printed instead of `12`). A program that takes a reference before a region writing the local and reads through it afterwards is enough to show it.",
+            "line": 0
+          }
+        ],
+        "turns": 26,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|fn read_outside|fn named_local",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 509
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 60,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 6018
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1486,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2452
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/place.rs",
+              "offset": 155,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1329
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 25,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 6224
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Loop|apply_loop_invalidations",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1085
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 720,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 9837
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "refundable_steps|MAX_REFUNDED_STEPS|step_budget =|run_depth",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1521
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 890,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 1288
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1490,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 5290
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "lent_arrays|lends_array|LentArrays",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 8893
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 520,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 7102
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn cell_payload",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3824
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "region_needs\\(|OuterWrite|outer_writes|writes_outer",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 1442
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn visit_branch|fn visit_alternative_block|fn visit_assign",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-A": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4690
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "scratch_folds",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1355
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/lattice.rs",
+              "offset": 315,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1766
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 255,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1389
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn replace_with_value",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 6238
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn names_elsewhere",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 8,
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 2406
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-compiler/tests/fixtures/*region*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 1003
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/niri_region_seed_no_outer_write.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 838
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "t_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn peek(p: &i32) -> i32 {\n    return *p;\n}\n\nfn a() -> i32 {\n    let mut c = 10;\n    let r = &mut c;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    return t * 100 + *r;\n}\n\nfn b() -> i32 {\n    let mut c = 10;\n    let r = &c;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    return t * 100 + peek(r);\n}\n\nfn d() -> i32 {\n    let mut c = 0;\n    let mut s = 0;\n    let mut k = 0;\n    while k < 3 {\n        let t = {\n            let mut i = 0;\n            while i < 2 {\n                c = c + 1;\n                i = i + 1;\n            }\n            c\n        };\n        s = s + t;\n        k = k + 1;\n    }\n    return s;\n}\n\nfn e(flag: bool) -> i32 {\n    let mut c = 5;\n    let t = 'out: {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    if flag {\n        c = 0;\n    }\n    return t * 100 + c;\n}\n\nexport fn run() with Stdout {\n    println(`${a()}`);\n    println(`${b()}`);\n    println(`${d()}`);\n    println(`${e(false)}`);\n    println(`${e(true)}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 19
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "t_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run t_region.wado`\n[00:00:00.0019] t_region.wado:56:13: error: lexer error: unterminated character literal\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 20,
+            "bytes": 304
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "t_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn peek(p: &i32) -> i32 {\n    return *p;\n}\n\nfn a() -> i32 {\n    let mut c = 10;\n    let r = &mut c;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    return t * 100 + *r;\n}\n\nfn b() -> i32 {\n    let mut c = 10;\n    let r = &c;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    return t * 100 + peek(r);\n}\n\nfn d() -> i32 {\n    let mut c = 0;\n    let mut s = 0;\n    let mut k = 0;\n    while k < 3 {\n        let t = {\n            let mut i = 0;\n            while i < 2 {\n                c = c + 1;\n                i = i + 1;\n            }\n            c\n        };\n        s = s + t;\n        k = k + 1;\n    }\n    return s;\n}\n\nfn e(flag: bool) -> i32 {\n    let mut c = 5;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    if flag {\n        c = 0;\n    }\n    return t * 100 + c;\n}\n\nfn g(flag: bool) -> i32 {\n    let mut c = 5;\n    let t = {\n        let mut i = 0;\n        while i < 3 {\n            c = c + 1;\n            i = i + 1;\n        }\n        c\n    };\n    c = c * 2;\n    return t * 100 + c;\n}\n\nexport fn run() with Stdout {\n    println(`${a()}`);\n    println(`${b()}`);\n    println(`${d()}`);\n    println(`${e(false)}`);\n    println(`${e(true)}`);\n    println(`${g(true)}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 21,
+            "bytes": 19
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "t_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 t_region.wado`\n[00:00:00.0020] t_region.wado:10:13: error: parse error: implicit struct literal requires field syntax: { field: value }\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 22,
+            "bytes": 341
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "let \\w+ = (do |unsafe |)?\\{$",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 5,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 16
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "t_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn bump(n: &mut i32) -> i32 {\n    *n += 1;\n    return *n;\n}\n\nfn peek(p: &i32) -> i32 {\n    return *p;\n}\n\nfn a() -> String {\n    let mut c = 10;\n    let r = &c;\n    let t = `${bump(&mut c)}+${bump(&mut c)}`;\n    return `${t} ${peek(r)}`;\n}\n\nfn d() -> String {\n    let mut c = 0;\n    let mut s = \"\";\n    for let mut k = 0; k < 3; k += 1 {\n        let t = `${bump(&mut c)}`;\n        s = `${s}${t}`;\n    }\n    return s;\n}\n\nfn e(flag: bool) -> String {\n    let mut c = 5;\n    let t = `${bump(&mut c)}`;\n    if flag {\n        c = 0;\n    }\n    return `${t} ${c}`;\n}\n\nfn g() -> String {\n    let mut c = 5;\n    let t = `${bump(&mut c)}`;\n    c = c * 2;\n    return `${t} ${c}`;\n}\n\nfn h() -> i32 {\n    let mut n = 0;\n    for let mut i = 0; i < 4; i += 1 {\n        n += i;\n    }\n    return n;\n}\n\nexport fn run() with Stdout {\n    println(a());\n    println(d());\n    println(e(false));\n    println(e(true));\n    println(g());\n    println(`${h()}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 19
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "t_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run t_region.wado`\n</stderr>\n<stdout>\n11+12 10\n123\n6 6\n6 0\n6 12\n6\n</stdout>",
+            "turn": 25,
+            "bytes": 244
+          }
+        ],
+        "usage": {
+          "input_tokens": 54,
+          "output_tokens": 18650,
+          "cache_creation_input_tokens": 61306,
+          "cache_read_input_tokens": 1167097,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001242,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 1572,
+              "cache_creation_input_tokens": 11569,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.510100037,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 322,
+              "cache_creation_input_tokens": 1831,
+              "cache_read_input_tokens": 16068,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.215548696,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 177,
+              "cache_creation_input_tokens": 4272,
+              "cache_read_input_tokens": 17899,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.712545472,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 191,
+              "cache_creation_input_tokens": 2884,
+              "cache_read_input_tokens": 22171,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.515485908,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 605,
+              "cache_read_input_tokens": 25055,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.419783362,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1574,
+              "cache_creation_input_tokens": 3476,
+              "cache_read_input_tokens": 25660,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 46.772707613,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 2342,
+              "cache_read_input_tokens": 29136,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 50.504038041,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1351,
+              "cache_creation_input_tokens": 2783,
+              "cache_read_input_tokens": 31478,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 64.988849828,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 349,
+              "cache_creation_input_tokens": 5549,
+              "cache_read_input_tokens": 34261,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 69.682953057,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 379,
+              "cache_creation_input_tokens": 3068,
+              "cache_read_input_tokens": 39810,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 75.25571613,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1881,
+              "cache_creation_input_tokens": 2118,
+              "cache_read_input_tokens": 42878,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.455433206,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2575,
+              "cache_creation_input_tokens": 2547,
+              "cache_read_input_tokens": 44996,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 124.182030659,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1067,
+              "cache_creation_input_tokens": 4342,
+              "cache_read_input_tokens": 47543,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 136.409547873,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 214,
+              "cache_creation_input_tokens": 1698,
+              "cache_read_input_tokens": 51885,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 139.863972911,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 302,
+              "cache_creation_input_tokens": 1414,
+              "cache_read_input_tokens": 53583,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 143.666406526,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 827,
+              "cache_creation_input_tokens": 3353,
+              "cache_read_input_tokens": 54997,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 153.746137366,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 1892,
+              "cache_read_input_tokens": 58350,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 157.412334681,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 79,
+              "cache_creation_input_tokens": 702,
+              "cache_read_input_tokens": 60242,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 159.694596367,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1506,
+              "cache_creation_input_tokens": 440,
+              "cache_read_input_tokens": 60944,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 173.924527647,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 72,
+              "cache_creation_input_tokens": 1521,
+              "cache_read_input_tokens": 61384,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 176.473897077,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 811,
+              "cache_creation_input_tokens": 220,
+              "cache_read_input_tokens": 62905,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 183.561748971,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 77,
+              "cache_creation_input_tokens": 826,
+              "cache_read_input_tokens": 63125,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 185.690898288,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 287,
+              "cache_creation_input_tokens": 240,
+              "cache_read_input_tokens": 63951,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 189.8380998,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1097,
+              "cache_creation_input_tokens": 296,
+              "cache_read_input_tokens": 64191,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 200.458450802,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 72,
+              "cache_creation_input_tokens": 1112,
+              "cache_read_input_tokens": 64487,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 203.854051029,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1337,
+              "cache_creation_input_tokens": 206,
+              "cache_read_input_tokens": 65599,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 2: wado-compiler/src/niri/region.rs:193 fn region_needs, wado-compiler/src/optimize/load_reuse.rs:55 fn reuse_loads, wado-compiler/src/niri/frame.rs:1598 fn try_entry_region_fold, wado-compiler/src/optimize/load_reuse.rs:668 fn lends_array, wado-compiler/src/niri/frame.rs:1719 fn attempt, wado-compiler/src/niri/rewrite.rs:1545 fn reads_live_outside, wado-compiler/src/niri/rewrite.rs:1476 enum Dropped, wado-compiler/src/optimize/load_reuse.rs:45 enum LentArrays, wado-compiler/src/niri/region.rs:330 struct RegionNeeds, wado-compiler/src/niri.rs:192 const DEFAULT_STEP_BUDGET, wado-compiler/src/niri.rs:773 fn new, wado-compiler/src/niri.rs:812 fn call_missed",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 17,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "outer_writes|names_elsewhere|try_entry_region_fold|refundable_steps|MAX_REFUNDED_STEPS",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2769
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1560,
+              "limit": 85
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4427
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 180,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1490
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "step_budget|run_depth|refundable_steps",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1615
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1410,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 8016
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 8980
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ExprShape::(Loop|While|For)",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 16
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 720,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 6103
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn assigned_local|fn node_reads_any_of|fn binds_local_read_outside|enum Dropped",
+              "path": "wado-compiler/src/niri",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 6559
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reuse_loads\\(|LentArrays",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 5519
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn named_local",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1597
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 515,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2971
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "writes_outer|region_queries\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 12
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 6359
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "region_needs\\(|RegionRefusal::",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1233
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/region.rs",
+              "offset": 36,
+              "limit": 145
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 6225
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn in_frame",
+              "path": "wado-compiler/src/niri",
+              "output_mode": "content",
+              "-A": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 13633
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn visit_branch|fn visit_alternative_block",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 2109
+          }
+        ],
+        "usage": {
+          "input_tokens": 36,
+          "output_tokens": 17599,
+          "cache_creation_input_tokens": 60474,
+          "cache_read_input_tokens": 575857,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001462,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 207,
+              "cache_creation_input_tokens": 11152,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.302616937,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 1567,
+              "cache_read_input_tokens": 15651,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.940300051,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 154,
+              "cache_creation_input_tokens": 2557,
+              "cache_read_input_tokens": 17218,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.411784108,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 931,
+              "cache_read_input_tokens": 19775,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.359780262,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 706,
+              "cache_creation_input_tokens": 3116,
+              "cache_read_input_tokens": 20706,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 18.262246336,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1816,
+              "cache_creation_input_tokens": 4552,
+              "cache_read_input_tokens": 23822,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.088294538,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 1825,
+              "cache_read_input_tokens": 28374,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 41.392525869,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 460,
+              "cache_creation_input_tokens": 2244,
+              "cache_read_input_tokens": 30199,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 47.245211054,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3132,
+              "cache_creation_input_tokens": 3776,
+              "cache_read_input_tokens": 32443,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 80.378730504,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 556,
+              "cache_creation_input_tokens": 5764,
+              "cache_read_input_tokens": 36219,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.544314704,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1449,
+              "cache_creation_input_tokens": 1304,
+              "cache_read_input_tokens": 41983,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 104.661034504,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 221,
+              "cache_creation_input_tokens": 2574,
+              "cache_read_input_tokens": 43287,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 107.687381113,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 142,
+              "cache_creation_input_tokens": 3067,
+              "cache_read_input_tokens": 45861,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 110.288540898,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1676,
+              "cache_creation_input_tokens": 667,
+              "cache_read_input_tokens": 48928,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 128.622958345,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 4003,
+              "cache_creation_input_tokens": 4237,
+              "cache_read_input_tokens": 49595,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 172.576069886,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 675,
+              "cache_creation_input_tokens": 9633,
+              "cache_read_input_tokens": 53832,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 181.081304295,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1971,
+              "cache_creation_input_tokens": 1508,
+              "cache_read_input_tokens": 63465,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 3: wado-compiler/src/niri/frame.rs:1641 fn run_region, wado-compiler/src/niri/rewrite.rs:1496 fn read_outside, wado-compiler/src/niri/region.rs:193 fn region_needs, wado-compiler/src/optimize/load_reuse.rs:55 fn reuse_loads, wado-compiler/src/niri/rewrite.rs:113 fn reduce_entered_region, wado-compiler/src/niri/region.rs:180 fn describe",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 21,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn try_entry_region_fold|outer_writes|refundable_steps|MAX_REFUNDED_STEPS|run_depth",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2116
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1596,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 2542
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/region.rs",
+              "offset": 200,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7754
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|fn read_outside|Dropped::Writes",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3632
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1480,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 6829
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 4641
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 770,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 7902
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn charge|fn call_missed|fn record_call_miss|step_budget =|refundable_steps =",
+              "path": "wado-compiler/src/niri",
+              "output_mode": "content",
+              "-A": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 9181
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "step_budget|refundable_steps|call_misses",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1630
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 180,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1490
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 680,
+              "limit": 240
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 10374
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Interpreter::new|set_step_budget",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 2315
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.charge\\(|step_budget",
+              "path": "wado-compiler/src/niri",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 919
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "LentArrays",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 6863
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "entry|outer local",
+              "path": "wado-compiler/tests",
+              "glob": "*.wado",
+              "output_mode": "files_with_matches",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1399
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/bug_nested_for_of_break.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 3759
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/zz_review_entry_region.wado",
+              "content": "fn loop_counter() -> i32 {\n    let mut n = 0;\n    let mut sum = 0;\n    for let mut i = 0; i < 3; i += 1 {\n        let x = {\n            n += 1;\n            n\n        };\n        sum += x;\n    }\n    return sum;\n}\n\nfn closure_after() -> i32 {\n    let mut n = 0;\n    let x = {\n        n = 5;\n        n + 1\n    };\n    let f = || n;\n    return x * 100 + f();\n}\n\nfn ref_before() -> i32 {\n    let mut n = 0;\n    let r = &n;\n    let x = {\n        n = 5;\n        n + 1\n    };\n    return x * 100 + *r;\n}\n\nfn while_scan(k: i32) -> i32 {\n    let mut i = 0;\n    let mut out = 0;\n    while out < k {\n        let c = {\n            let mut j = 0;\n            while i < 4 {\n                i += 1;\n                j += 1;\n            }\n            j\n        };\n        out += c + 1;\n    }\n    return out;\n}\n\nfn labeled() -> i32 {\n    let mut n = 0;\n    let mut total = 0;\n    for let mut k = 0; k < 2; k += 1 {\n        let v = 'b: {\n            n += 2;\n            if n > 2 {\n                break 'b 100;\n            }\n            n\n        };\n        total += v;\n    }\n    return total;\n}\n\ntest \"entry regions\" {\n    assert loop_counter() == 6;\n    assert closure_after() == 605;\n    assert ref_before() == 605;\n    assert while_scan(10) == 14;\n    assert labeled() == 102;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 62
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"-O|opt_level|long = \\\"opt",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 970
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "-O3",
+                "wado-compiler/tests/fixtures/zz_review_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test -O3 wado-compiler/tests/fixtures/zz_review_entry_region.wado`\n[00:00:00.0021] ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:55:17: error: lexer error: unterminated character literal\n</stderr>\n<stdout>\n[484ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./wado-compiler/tests/fixtures/zz_review_entry_region.wado (compile failed): ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:55:17: lexer error: unterminated character literal\n\ncompile: 0 ok, 1 failed  [cpu: 3ms]\ntest:    0 passed, 0 failed\nwall:    488ms\n\ncompile failures:\n    ./wado-compiler/tests/fixtures/zz_review_entry_region.wado\n        ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:55:17: lexer error: unterminated character literal\n</stdout>",
+            "turn": 16,
+            "bytes": 916
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "let f = \\|",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 287
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/zz_review_entry_region.wado",
+              "content": "fn loop_counter() -> i32 {\n    let mut n = 0;\n    let mut sum = 0;\n    for let mut i = 0; i < 3; i += 1 {\n        let x = {\n            n += 1;\n            n\n        };\n        sum += x;\n    }\n    return sum;\n}\n\nfn closure_after() -> i32 {\n    let mut n = 0;\n    let x = {\n        n = 5;\n        n + 1\n    };\n    let f = || n;\n    return x * 100 + f();\n}\n\nfn ref_before() -> i32 {\n    let mut n = 0;\n    let r = &n;\n    let x = {\n        n = 5;\n        n + 1\n    };\n    return x * 100 + *r;\n}\n\nfn while_scan(k: i32) -> i32 {\n    let mut i = 0;\n    let mut out = 0;\n    while out < k {\n        let c = {\n            let mut j = 0;\n            while i < 4 {\n                i += 1;\n                j += 1;\n            }\n            j\n        };\n        out += c + 1;\n    }\n    return out;\n}\n\nfn bump(p: &mut i32) {\n    *p += 3;\n}\n\nfn mut_ref_call() -> i32 {\n    let mut n = 1;\n    let mut acc = 0;\n    for let mut k = 0; k < 2; k += 1 {\n        let v = {\n            bump(&mut n);\n            n\n        };\n        acc += v;\n    }\n    return acc;\n}\n\nfn if_then() -> i32 {\n    let mut n = 0;\n    let x = if n == 0 {\n        {\n            n = 7;\n            n\n        }\n    } else {\n        0\n    };\n    return x + n;\n}\n\ntest \"entry regions\" {\n    assert loop_counter() == 6;\n    assert closure_after() == 605;\n    assert ref_before() == 605;\n    assert while_scan(10) == 14;\n    assert mut_ref_call() == 11;\n    assert if_then() == 14;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 62
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "-O3",
+                "wado-compiler/tests/fixtures/zz_review_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test -O3 wado-compiler/tests/fixtures/zz_review_entry_region.wado`\n[00:00:00.0021] ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:5:17: error: parse error: implicit struct literal requires field syntax: { field: value }\n</stderr>\n<stdout>\n[481ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./wado-compiler/tests/fixtures/zz_review_entry_region.wado (compile failed): ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:5:17: parse error: implicit struct literal requires field syntax: { field: value }\n\ncompile: 0 ok, 1 failed  [cpu: 2ms]\ntest:    0 passed, 0 failed\nwall:    485ms\n\ncompile failures:\n    ./wado-compiler/tests/fixtures/zz_review_entry_region.wado\n        ./wado-compiler/tests/fixtures/zz_review_entry_region.wado:5:17: parse error: implicit struct literal requires field syntax: { field: value }\n</stdout>",
+            "turn": 18,
+            "bytes": 1012
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "= (do|block|run) \\{",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 16
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/zz_review_entry_region.wado",
+              "content": "fn count_upto(limit: i32, start: &mut i32) -> i32 {\n    let mut c = 0;\n    while *start < limit {\n        *start += 1;\n        c += 1;\n    }\n    return c;\n}\n\nfn caller_loop() -> i32 {\n    let mut s = 0;\n    let mut total = 0;\n    for let mut k = 0; k < 3; k += 1 {\n        total += count_upto(3, &mut s) * 10 + k;\n    }\n    return total;\n}\n\nfn caller_twice() -> i32 {\n    let mut s = 0;\n    let a = count_upto(3, &mut s);\n    let b = count_upto(5, &mut s);\n    return a * 10 + b;\n}\n\nfn scan_once(k: i32) -> i32 {\n    let mut i = 0;\n    let mut out = 0;\n    while out < k {\n        let mut j = 0;\n        for ; i < 4; i += 1 {\n            j += 1;\n        }\n        out += j + 1;\n    }\n    return out;\n}\n\ntest \"entry regions\" {\n    assert caller_loop() == 33;\n    assert caller_twice() == 32;\n    assert scan_once(10) == 14;\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 62
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "test",
+                "-O3",
+                "wado-compiler/tests/fixtures/zz_review_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado test -O3 wado-compiler/tests/fixtures/zz_review_entry_region.wado`\n</stderr>\n<stdout>\n[539ms] 0/1 files (0%) · 0 tests, 0 failed\nnot ok  ./wado-compiler/tests/fixtures/zz_review_entry_region.wado :: entry regions (6ms)\n  error while executing at wasm backtrace:\n    0:   0x17ce - ./wado-compiler/tests/fixtures/zz_review_entry_region.wado!core:rt/panic$cold0\n    1:   0x11d2 - ./wado-compiler/tests/fixtures/zz_review_entry_region.wado!core:rt/panic\n    2:    0x9fa - ./wado-compiler/tests/fixtures/zz_review_entry_region.wado!wado-lang:wado-compiler@0.1.0/tests/fixtures/zz_review_entry_region.wado/$test_0_entry_regions$cold0$dae[$v_6]\n    3:    0x9cb - ./wado-compiler/tests/fixtures/zz_review_entry_region.wado!wado-lang:wado-compiler@0.1.0/tests/fixtures/zz_review_entry_region.wado/$cm_export__$test_0_entry_regions: wasm trap: wasm `unreachable` instruction executed\n  stderr:\n    Assertion failed in $test_0_entry_regions at wado-lang:wado-compiler@0.1.0/tests/fixtures/zz_review_entry_region.wado:42\n    condition: scan_once(10) == 14\n    scan_once(10): 10\n    \n\ncompile: 1 ok, 0 failed  [cpu: 482ms]\nload:    1 ok, 0 failed  [cpu: 19ms]\ntest:    0 passed, 1 failed  [cpu: 6ms]\nwall:    1.05s\n\ntest failures:\n    ./wado-compiler/tests/fixtures/zz_review_entry_region.wado :: entry regions\n</stdout>",
+            "turn": 20,
+            "bytes": 1477
+          }
+        ],
+        "usage": {
+          "input_tokens": 44,
+          "output_tokens": 10711,
+          "cache_creation_input_tokens": 54881,
+          "cache_read_input_tokens": 807703,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001643,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 195,
+              "cache_creation_input_tokens": 10970,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.952816597,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 213,
+              "cache_creation_input_tokens": 1253,
+              "cache_read_input_tokens": 15469,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.962444674,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 209,
+              "cache_creation_input_tokens": 3972,
+              "cache_read_input_tokens": 16722,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 8.963020079,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 1917,
+              "cache_read_input_tokens": 20694,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 11.218037009,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 406,
+              "cache_creation_input_tokens": 3096,
+              "cache_read_input_tokens": 22611,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.934040789,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 292,
+              "cache_creation_input_tokens": 2433,
+              "cache_read_input_tokens": 25707,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.217665981,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1252,
+              "cache_creation_input_tokens": 3004,
+              "cache_read_input_tokens": 28140,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.223086468,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 197,
+              "cache_creation_input_tokens": 5417,
+              "cache_read_input_tokens": 31144,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 36.207690655,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 207,
+              "cache_creation_input_tokens": 979,
+              "cache_read_input_tokens": 36561,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 39.051905166,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 236,
+              "cache_creation_input_tokens": 5129,
+              "cache_read_input_tokens": 37540,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 42.16095877,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 505,
+              "cache_creation_input_tokens": 1322,
+              "cache_read_input_tokens": 42669,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.253769332,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1918,
+              "cache_creation_input_tokens": 933,
+              "cache_read_input_tokens": 43991,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 68.891732028,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 793,
+              "cache_creation_input_tokens": 5162,
+              "cache_read_input_tokens": 44924,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.114482459,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 317,
+              "cache_creation_input_tokens": 1498,
+              "cache_read_input_tokens": 50086,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 83.605125545,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1198,
+              "cache_creation_input_tokens": 1798,
+              "cache_read_input_tokens": 51584,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 95.288092531,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 98,
+              "cache_creation_input_tokens": 1769,
+              "cache_read_input_tokens": 53382,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 98.48400111,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 212,
+              "cache_creation_input_tokens": 541,
+              "cache_read_input_tokens": 55151,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 101.644527629,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 822,
+              "cache_creation_input_tokens": 353,
+              "cache_read_input_tokens": 55692,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 109.404758765,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 239,
+              "cache_creation_input_tokens": 1377,
+              "cache_read_input_tokens": 56045,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 112.86202831,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 861,
+              "cache_creation_input_tokens": 248,
+              "cache_read_input_tokens": 57422,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 122.077598381,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 430,
+              "cache_creation_input_tokens": 1710,
+              "cache_read_input_tokens": 57670,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 4: wado-compiler/src/niri/frame.rs:1406 fn run_call, wado-compiler/src/niri/frame.rs:1568 fn try_region_fold, wado-compiler/src/optimize/load_reuse.rs:563 fn reusable_read, wado-compiler/src/niri.rs:503 struct RegionQuery",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 20,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn reduce_entered_region|region_misses|OuterWrite",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 682
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 60,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 10090
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1560,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11185
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "enum Dropped|fn reads_live_outside|Dropped::Writes",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 10134
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/region.rs",
+              "offset": 178,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 9031
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "region_needs\\(|\\.outer_writes|try_region_fold|try_entry_region_fold",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1511
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 500,
+              "limit": 56
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 2348
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Loop|While",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 783
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 700,
+              "limit": 80
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 3811
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "refundable_steps|MAX_REFUNDED_STEPS|step_budget =",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 2
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 4671
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn node_reads_any_of",
+              "path": "wado-compiler/src/niri/rewrite.rs",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1327
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "LentArrays|lent",
+              "path": "wado-compiler/src/optimize/load_reuse.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 543
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 42,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 4512
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 540,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 5717
+          },
+          {
+            "name": "Glob",
+            "input": {
+              "pattern": "wado-compiler/tests/fixtures/*region*"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 1003
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/niri_region_seed_no_outer_write.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 838
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_entry_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn bump(n: &mut i32) -> i32 {\n    *n += 1;\n    return *n;\n}\n\nfn read_ref(r: &i32) -> i32 {\n    return *r;\n}\n\nfn case_ref() with Stdout {\n    let mut c = 10;\n    let r = &c;\n    let v = {\n        c = c + 1;\n        c * 2\n    };\n    println(`ref: ${v} ${read_ref(r)}`);\n}\n\nfn case_mutref() with Stdout {\n    let mut c = 10;\n    let r = &mut c;\n    let v = {\n        c = c + 1;\n        c * 2\n    };\n    *r += 0;\n    println(`mutref: ${v} ${*r}`);\n}\n\nfn case_closure() with Stdout {\n    let mut c = 10;\n    let f = || -> i32 { return c; };\n    let v = {\n        c = c + 1;\n        c * 2\n    };\n    println(`closure: ${v} ${f()}`);\n}\n\nfn case_loop() with Stdout {\n    let mut c = 1;\n    let mut total = 0;\n    for let mut i = 0; i < 3; i += 1 {\n        let v = {\n            c = c * 2;\n            c\n        };\n        total += v;\n    }\n    println(`loop: ${total}`);\n}\n\nfn case_after_call() with Stdout {\n    let mut c = 10;\n    bump(&mut c);\n    let v = {\n        c = c + 1;\n        c\n    };\n    println(`aftercall: ${v}`);\n}\n\nexport fn run() with Stdout {\n    case_ref();\n    case_mutref();\n    case_closure();\n    case_loop();\n    case_after_call();\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 29
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_entry_region.wado`\n[00:00:00.0020] probe_entry_region.wado:15:13: error: parse error: implicit struct literal requires field syntax: { field: value }\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 15,
+            "bytes": 357
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "let \\w+ = (do|block|'\\w+:)? ?\\{\\s*$",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 5
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "=\\s*(\\w+\\s*)?\\{$",
+              "path": "wado-compiler/tests/fixtures",
+              "output_mode": "content",
+              "head_limit": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 722
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_entry_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn bump(n: &mut i32) -> i32 {\n    *n += 1;\n    return *n;\n}\n\nfn read_ref(r: &i32) -> i32 {\n    return *r;\n}\n\nfn case_ref() with Stdout {\n    let mut c = 10;\n    let r = &c;\n    let t = `${bump(&mut c)}+${bump(&mut c)}`;\n    println(`ref: ${t} ${read_ref(r)}`);\n}\n\nfn case_mutref() with Stdout {\n    let mut c = 10;\n    let r = &mut c;\n    let t = `${bump(&mut c)}+${bump(&mut c)}`;\n    println(`mutref: ${t} ${*r}`);\n}\n\nfn case_closure() with Stdout {\n    let mut c = 10;\n    let f = || -> i32 { return c; };\n    let t = `${bump(&mut c)}+${bump(&mut c)}`;\n    println(`closure: ${t} ${f()}`);\n}\n\nfn case_loop() with Stdout {\n    let mut c = 1;\n    for let mut i = 0; i < 3; i += 1 {\n        let t = `${bump(&mut c)}`;\n        println(`loop: ${t}`);\n    }\n}\n\nfn case_after_call() with Stdout {\n    let mut c = 10;\n    bump(&mut c);\n    let t = `${bump(&mut c)}`;\n    println(`aftercall: ${t}`);\n}\n\nexport fn run() with Stdout {\n    case_ref();\n    case_mutref();\n    case_closure();\n    case_loop();\n    case_after_call();\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 29
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 1\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_entry_region.wado`\n[00:00:00.5350] probe_entry_region.wado:21:9: error: a variable cannot hold a `&mut i32`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; make the value a cell where it is owned, `Shared::new(value)`, and hold the cell\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 18,
+            "bytes": 570
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_entry_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\nfn bump(n: &mut i32) -> i32 {\n    *n += 1;\n    return *n;\n}\n\nfn read_ref(r: &i32) -> i32 {\n    return *r;\n}\n\nfn case_ref() with Stdout {\n    let mut c = 10;\n    let r = &c;\n    let t = `${bump(&mut c)}+${bump(&mut c)}`;\n    println(`ref: ${t} ${read_ref(r)}`);\n}\n\nfn case_loop() with Stdout {\n    let mut c = 1;\n    for let mut i = 0; i < 3; i += 1 {\n        let t = `${bump(&mut c)}`;\n        println(`loop: ${t}`);\n    }\n}\n\nfn case_after_call() with Stdout {\n    let mut c = 10;\n    bump(&mut c);\n    let t = `${bump(&mut c)}`;\n    println(`aftercall: ${t}`);\n}\n\nexport fn run() with Stdout {\n    case_ref();\n    case_loop();\n    case_after_call();\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 29
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "probe_entry_region.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run probe_entry_region.wado`\n</stderr>\n<stdout>\nref: 11+12 10\nloop: 2\nloop: 3\nloop: 4\naftercall: 12\n</stdout>",
+            "turn": 19,
+            "bytes": 278
+          }
+        ],
+        "usage": {
+          "input_tokens": 42,
+          "output_tokens": 12881,
+          "cache_creation_input_tokens": 52236,
+          "cache_read_input_tokens": 776161,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001302,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 165,
+              "cache_creation_input_tokens": 10914,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.850771343,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 216,
+              "cache_creation_input_tokens": 505,
+              "cache_read_input_tokens": 15413,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.699847413,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 781,
+              "cache_creation_input_tokens": 8196,
+              "cache_read_input_tokens": 15918,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.547092723,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1433,
+              "cache_creation_input_tokens": 5708,
+              "cache_read_input_tokens": 24114,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 29.59045595,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 241,
+              "cache_creation_input_tokens": 4668,
+              "cache_read_input_tokens": 29822,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 33.063001522,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 949,
+              "cache_read_input_tokens": 34490,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.302334637,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 386,
+              "cache_creation_input_tokens": 1032,
+              "cache_read_input_tokens": 35439,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 40.562574882,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 677,
+              "cache_read_input_tokens": 36471,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 43.006324304,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1446,
+              "cache_creation_input_tokens": 1492,
+              "cache_read_input_tokens": 37148,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.953078425,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1441,
+              "cache_creation_input_tokens": 3684,
+              "cache_read_input_tokens": 38640,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 73.055926403,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1181,
+              "cache_creation_input_tokens": 2031,
+              "cache_read_input_tokens": 42324,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 85.502335016,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 221,
+              "cache_creation_input_tokens": 1409,
+              "cache_read_input_tokens": 44355,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 88.430041416,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1056,
+              "cache_creation_input_tokens": 4220,
+              "cache_read_input_tokens": 45764,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.556379534,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 79,
+              "cache_creation_input_tokens": 1549,
+              "cache_read_input_tokens": 49984,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 102.884045013,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1588,
+              "cache_creation_input_tokens": 440,
+              "cache_read_input_tokens": 51533,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 118.101725548,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 302,
+              "cache_creation_input_tokens": 1817,
+              "cache_read_input_tokens": 51973,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 122.512499889,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 146,
+              "cache_creation_input_tokens": 311,
+              "cache_read_input_tokens": 53790,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 125.221933193,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 849,
+              "cache_creation_input_tokens": 509,
+              "cache_read_input_tokens": 54101,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 133.369798006,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 748,
+              "cache_creation_input_tokens": 1163,
+              "cache_read_input_tokens": 54610,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 141.736575924,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 386,
+              "cache_creation_input_tokens": 962,
+              "cache_read_input_tokens": 55773,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 5: wado-compiler/src/optimize/const_folding.rs:780 fn visit_expr, wado-compiler/src/niri.rs:556 struct FrameState, wado-compiler/src/niri/rewrite.rs:1462 fn binds_local_read_outside, wado-compiler/src/optimize/load_reuse.rs:1 , wado-compiler/src/niri/region.rs:162 enum RegionRefusal",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 23,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "outer_writes|read_outside|refundable_steps|MAX_REFUNDED_STEPS",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 2138
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1540,
+              "limit": 230
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 11084
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/region.rs",
+              "offset": 250,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5078
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1455,
+              "limit": 140
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 5987
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1594,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 1958
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|try_region_fold|region_misses",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 4
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 6072
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "call_misses|step_budget",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 7264
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1380,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 8666
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 8980
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "CompoundAssign|AssignOp",
+              "path": "wado-compiler/src/nir_arena.rs",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "lent_arrays|LentArrays",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-C": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 6220
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 20,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1829
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn lends_array",
+              "path": "wado-compiler/src/optimize",
+              "output_mode": "content",
+              "-A": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 4231
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs",
+              "offset": 333,
+              "limit": 340
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 15867
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 3869
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ExprShape::(While|Loop|For)|StmtKind::(While|Loop)|apply_loop_invalidations",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-C": 6
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 7505
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 126,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 2570
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "scratch_folds",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1355
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/lattice.rs",
+              "offset": 320,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 1075
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn replace_with_value",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 6238
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "pub fn replace_expr_with_value",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 2591
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "Interpreter::new\\(|set_step_budget\\(|fn reset|refundable",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 3736
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"-O|opt_level|long = \"opt",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 15
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 1361
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn a(c: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    if c {\n        let f = scan: {\n            while i < s.len() {\n                if s.byte_at(i) == b'\"' { break scan: true; }\n                i += 1;\n            }\n            false\n        };\n        if !f { return -5; }\n    }\n    return i;\n}\n\n#[inline(never)]\nfn b() -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut j = 0;\n    let f = scan: {\n        while i < s.len() {\n            j += 2;\n            if s.byte_at(i) == b'\"' { break scan: true; }\n            i += 1;\n        }\n        false\n    };\n    i = 100;\n    return if f { i + j } else { -1 };\n}\n\n#[inline(never)]\nfn c(k: i32) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut total = 0;\n    let mut r = 0;\n    while r < k {\n        let f = scan: {\n            while i < s.len() {\n                if s.byte_at(i) == b'\"' { break scan: true; }\n                i += 1;\n            }\n            false\n        };\n        if f { total += 1; }\n        i = 0;\n        r += 1;\n    }\n    return total + i;\n}\n\n#[inline(never)]\nfn d(k: i32) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let f = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' { break scan: true; }\n            i += 1;\n        }\n        false\n    };\n    let g = match k {\n        0 => 10,\n        _ => i,\n    };\n    return if f { g } else { -1 };\n}\n\n#[inline(never)]\nfn e(k: i32) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut out = 0;\n    for let mut r = 0; r < k; r += 1 {\n        if r > 0 {\n            out += i;\n        }\n        let f = scan: {\n            while i < s.len() {\n                i += 1;\n                if s.byte_at(i - 1) == b'\"' { break scan: true; }\n            }\n            false\n        };\n        if f { out += 100; }\n    }\n    return out;\n}\n\nexport fn run() with Stdout {\n    println(`${a(builtin::black_box(true))} ${b()} ${c(builtin::black_box(2))} ${d(builtin::black_box(1))} ${e(builtin::black_box(3))}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 23
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "short = 'O'|\"O2\"|value_name = \"LEVEL\"",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 16
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "probe_region.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 probe_region.wado`\n[00:00:00.5167] probe_region.wado:4:6: warning: `c` shadows the function of the same name; rename it, or mark the binder `#[allow(shadowed_name)]` if that is deliberate\n</stderr>\n<stdout>\n2 106 2 2 107\n</stdout>",
+            "turn": 21,
+            "bytes": 407
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "probe_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn show(p: &i32) -> i32 {\n    return *p;\n}\n\n#[inline(never)]\nfn f1() -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let f = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' { break scan: true; }\n            i += 1;\n        }\n        false\n    };\n    let g = || i * 10;\n    return if f { g() } else { -1 };\n}\n\n#[inline(never)]\nfn f2() -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let f = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' { break scan: true; }\n            i += 1;\n        }\n        false\n    };\n    return if f { show(&i) } else { -1 };\n}\n\n#[inline(never)]\nfn f3() -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut acc = 0;\n    let f = scan: {\n        while i < s.len() {\n            if s.byte_at(i) == b'\"' { break scan: true; }\n            i += 1;\n        }\n        false\n    };\n    acc = i;\n    i = 50;\n    return if f { acc + i } else { -1 };\n}\n\n#[inline(never)]\nfn f4(early: bool) -> i32 {\n    let s = \"ab\\\"c\";\n    let mut i = 0;\n    let mut found = false;\n    loop {\n        found = scan: {\n            while i < s.len() {\n                if s.byte_at(i) == b'\"' { break scan: true; }\n                i += 1;\n            }\n            false\n        };\n        if early { break; }\n        i = 9;\n        break;\n    }\n    return if found { i } else { -1 };\n}\n\nexport fn run() with Stdout {\n    println(`${f1()} ${f2()} ${f3()} ${f4(builtin::black_box(true))} ${f4(builtin::black_box(false))}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 23
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "probe_region.wado"
+              ],
+              "timeout": 600
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 probe_region.wado`\n</stderr>\n<stdout>\n20 2 52 2 9\n</stdout>",
+            "turn": 22,
+            "bytes": 236
+          }
+        ],
+        "usage": {
+          "input_tokens": 48,
+          "output_tokens": 16170,
+          "cache_creation_input_tokens": 77420,
+          "cache_read_input_tokens": 1177748,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001071,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 215,
+              "cache_creation_input_tokens": 12317,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.492473664,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 321,
+              "cache_creation_input_tokens": 1280,
+              "cache_read_input_tokens": 16816,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.061436469,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 725,
+              "cache_creation_input_tokens": 8976,
+              "cache_read_input_tokens": 18096,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.828667102,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 694,
+              "cache_creation_input_tokens": 1596,
+              "cache_read_input_tokens": 27072,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.425949836,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 320,
+              "cache_creation_input_tokens": 3455,
+              "cache_read_input_tokens": 28668,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.388937529,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 190,
+              "cache_creation_input_tokens": 3756,
+              "cache_read_input_tokens": 32123,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 30.356995791,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 646,
+              "cache_creation_input_tokens": 3438,
+              "cache_read_input_tokens": 35879,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 38.021231872,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 790,
+              "cache_creation_input_tokens": 4492,
+              "cache_read_input_tokens": 39317,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.520660422,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 315,
+              "cache_creation_input_tokens": 799,
+              "cache_read_input_tokens": 43809,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 53.106916582,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 241,
+              "cache_creation_input_tokens": 3280,
+              "cache_read_input_tokens": 44608,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 56.201935087,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 444,
+              "cache_creation_input_tokens": 3145,
+              "cache_read_input_tokens": 47888,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.991378098,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 3556,
+              "cache_creation_input_tokens": 6342,
+              "cache_read_input_tokens": 51033,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 100.604724546,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1617,
+              "cache_creation_input_tokens": 5082,
+              "cache_read_input_tokens": 57375,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 119.832249054,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 434,
+              "cache_creation_input_tokens": 4258,
+              "cache_read_input_tokens": 62457,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 125.396762236,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 498,
+              "cache_creation_input_tokens": 1393,
+              "cache_read_input_tokens": 66715,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 131.595670682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 236,
+              "cache_creation_input_tokens": 1129,
+              "cache_read_input_tokens": 68108,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 134.962242948,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 135,
+              "cache_creation_input_tokens": 3718,
+              "cache_read_input_tokens": 69237,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 137.710677085,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1403,
+              "cache_creation_input_tokens": 1335,
+              "cache_read_input_tokens": 72955,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 153.705331598,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 576,
+              "cache_creation_input_tokens": 3158,
+              "cache_read_input_tokens": 74290,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 161.669961894,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1299,
+              "cache_creation_input_tokens": 1259,
+              "cache_read_input_tokens": 77448,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 172.855957962,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 298,
+              "cache_creation_input_tokens": 1369,
+              "cache_read_input_tokens": 78707,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 178.309123246,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1161,
+              "cache_creation_input_tokens": 496,
+              "cache_read_input_tokens": 80076,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 189.881715462,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 56,
+              "cache_creation_input_tokens": 1347,
+              "cache_read_input_tokens": 80572,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 6: wado-compiler/src/niri/frame.rs:1 , wado-compiler/src/optimize/load_reuse.rs:116 fn reuse_in, wado-compiler/src/niri.rs:519 fn region_queries, wado-compiler/src/niri/rewrite.rs:1 , wado-compiler/src/optimize.rs:85 , wado-compiler/src/optimize.rs:306 fn shape_for_wir, wado-compiler/src/optimize/load_reuse.rs:270 struct Scan, wado-compiler/tests/fixtures/opt_ctfe_budget_abandoned_run.wado:2 , wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:46 fn left_early",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 27,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "LentArrays",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 789
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/load_reuse.rs"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 33820
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize.rs",
+              "offset": 330,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 3678
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "declared ahead|outer local|abandon",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 4262
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1540,
+              "limit": 260
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 12043
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "region_misses|refundable_steps|MAX_REFUNDED_STEPS|run_depth",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1461
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 180,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 1490
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 600,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 9989
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1480,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 3069
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|fn read_outside|enum Dropped",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 469
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 60,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 10090
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1440,
+              "limit": 200
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 8392
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "reduce_entered_region",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true,
+              "-C": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 8980
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn apply_loop_invalidations|StmtKind::Loop|fn written_under",
+              "path": "wado-compiler/src/optimize/const_folding.rs",
+              "output_mode": "content",
+              "-n": true,
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 3694
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "step_budget = |refundable_steps =|fn reset_budget|DEFAULT_STEP_BUDGET",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true,
+              "-B": 3,
+              "-A": 3
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 2296
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set_step_budget|Interpreter::new\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 12,
+            "bytes": 703
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 170,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 7103
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado",
+              "offset": 111
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 264
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/opt_ctfe_budget_abandoned_run.wado",
+              "offset": 29
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 205
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fixtures",
+              "path": "mise.toml",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 1461
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "mise.toml",
+              "offset": 380,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 872
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ConstFoldRule::new",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true,
+              "-B": 8
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 17,
+            "bytes": 1695
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn main|libtest|Trial::test|trial",
+              "path": "wado-compiler/tests/e2e.rs",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 18,
+            "bytes": 16
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/e2e.rs",
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 19,
+            "bytes": 2587
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/zz_probe_entry_region.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn b(k: i32) -> i32 {\n    let mut i = 0;\n    let r = match scan: {\n        while i < 4 {\n            i += 1;\n        }\n        true\n    } {\n        true => i,\n        false => 0,\n    };\n    return r + k;\n}\n\n#[inline(never)]\nfn c(k: i32) -> i32 {\n    let mut i = 0;\n    let r = scan: {\n        while i < 2 {\n            i += 1;\n        }\n        10\n    } + i;\n    return r + k;\n}\n\n#[inline(never)]\nfn d(k: i32) -> i32 {\n    let mut i = 0;\n    let mut j = 0;\n    let r = scan: {\n        while i < 3 {\n            i += 1;\n            j += 2;\n        }\n        i\n    };\n    return r + j + k;\n}\n\n#[inline(never)]\nfn e(k: i32) -> i32 {\n    let mut i = 0;\n    let mut total = 0;\n    for let mut round = 0; round < k; round += 1 {\n        i = 0;\n        let r = scan: {\n            while i < 3 {\n                i += 1;\n            }\n            i\n        };\n        total += r;\n    }\n    return total + i;\n}\n\nexport fn run() with Stdout {\n    let k = builtin::black_box(0);\n    println(`${b(k)} ${c(k)} ${d(k)} ${e(builtin::black_box(2))}`);\n}\n\n__DATA__\n{\n    \"stdout\": \"4 12 9 9\\n\"\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 20,
+            "bytes": 61
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler",
+                "--test",
+                "e2e",
+                "--",
+                "zz_probe_entry_region",
+                "ctfe_block_outer_counter",
+                "opt_ctfe_budget_abandoned_run"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 101\n<stderr>\nerror: no test target named `e2e` in `wado-compiler` package\nhelp: available test in `wado-compiler-tests` package:\n    e2e\nhelp: available test in `wado-from-idl` package:\n    e2e\n</stderr>\n<stdout>\n</stdout>",
+            "turn": 20,
+            "bytes": 232
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "test",
+                "-p",
+                "wado-compiler-tests",
+                "--test",
+                "e2e",
+                "--",
+                "zz_probe_entry_region",
+                "ctfe_block_outer_counter",
+                "opt_ctfe_budget_abandoned_run"
+              ],
+              "timeout": 1800
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s\n     Running e2e.rs (/home/runner/work/wado/wado/scratchpad/eddy-target/debug/build/wado-compiler-tests/6870ccd5ed35ddd3/out/e2e-6870ccd5ed35ddd3)\n</stderr>\n<stdout>\n\nrunning 10 tests\ntest fixture_test_o0::ctfe_block_outer_counter_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o0::opt_ctfe_budget_abandoned_run_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o1::ctfe_block_outer_counter_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o1::opt_ctfe_budget_abandoned_run_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o3::ctfe_block_outer_counter_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o3::opt_ctfe_budget_abandoned_run_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_os::ctfe_block_outer_counter_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_os::opt_ctfe_budget_abandoned_run_wado ... ignored, set CI/WADO_FULL_TEST to run\ntest fixture_test_o2::ctfe_block_outer_counter_wado ... ok\ntest fixture_test_o2::opt_ctfe_budget_abandoned_run_wado ... ok\n\ntest result: ok. 2 passed; 0 failed; 8 ignored; 0 measured; 31443 filtered out; finished in 1.23s\n\n</stdout>",
+            "turn": 21,
+            "bytes": 1282
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"-O|opt-level|short = 'O'",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 22,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "OptLevel::O2|-O2",
+              "glob": "**/main.rs",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 23,
+            "bytes": 139
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"O2\"|O2 =>|\"2\" =>",
+              "type": "rust",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 24,
+            "bytes": 903
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-cli/src/knobs.rs",
+              "offset": 60,
+              "limit": 40
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 25,
+            "bytes": 1757
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O2",
+                "wado-compiler/tests/fixtures/zz_probe_entry_region.wado"
+              ],
+              "timeout": 900
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O2 wado-compiler/tests/fixtures/zz_probe_entry_region.wado`\n</stderr>\n<stdout>\n4 12 9 9\n</stdout>",
+            "turn": 26,
+            "bytes": 271
+          }
+        ],
+        "usage": {
+          "input_tokens": 56,
+          "output_tokens": 15881,
+          "cache_creation_input_tokens": 77491,
+          "cache_read_input_tokens": 1562666,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001482,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 133,
+              "cache_creation_input_tokens": 10888,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 3.251478714,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 171,
+              "cache_creation_input_tokens": 535,
+              "cache_read_input_tokens": 15387,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 5.867033741,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 626,
+              "cache_creation_input_tokens": 14749,
+              "cache_read_input_tokens": 15922,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 13.332136678,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 109,
+              "cache_creation_input_tokens": 2377,
+              "cache_read_input_tokens": 30671,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 15.620412608,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 339,
+              "cache_creation_input_tokens": 4692,
+              "cache_read_input_tokens": 33048,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.605535209,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 313,
+              "cache_creation_input_tokens": 1075,
+              "cache_read_input_tokens": 37740,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 23.163360091,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 785,
+              "cache_creation_input_tokens": 6209,
+              "cache_read_input_tokens": 38815,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.459134517,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 218,
+              "cache_creation_input_tokens": 1026,
+              "cache_read_input_tokens": 45024,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.221423151,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1792,
+              "cache_creation_input_tokens": 7648,
+              "cache_read_input_tokens": 46050,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 55.332023194,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 672,
+              "cache_creation_input_tokens": 5638,
+              "cache_read_input_tokens": 53698,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 62.784415268,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1889,
+              "cache_creation_input_tokens": 2061,
+              "cache_read_input_tokens": 59336,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 83.981098704,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 199,
+              "cache_creation_input_tokens": 3041,
+              "cache_read_input_tokens": 61397,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 86.987672339,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 512,
+              "cache_read_input_tokens": 64438,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 89.018964964,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1043,
+              "cache_creation_input_tokens": 3121,
+              "cache_read_input_tokens": 64950,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 101.453095508,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2348,
+              "cache_creation_input_tokens": 1346,
+              "cache_read_input_tokens": 68071,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 128.941200923,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 96,
+              "cache_creation_input_tokens": 3009,
+              "cache_read_input_tokens": 69417,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 131.575698644,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1560,
+              "cache_creation_input_tokens": 482,
+              "cache_read_input_tokens": 72426,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 150.083347596,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 329,
+              "cache_creation_input_tokens": 2332,
+              "cache_read_input_tokens": 72908,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 155.060375682,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 85,
+              "cache_creation_input_tokens": 338,
+              "cache_read_input_tokens": 75240,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 157.276121464,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1915,
+              "cache_creation_input_tokens": 1195,
+              "cache_read_input_tokens": 75578,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 175.945587108,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 145,
+              "cache_creation_input_tokens": 2097,
+              "cache_read_input_tokens": 76773,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 180.08865231,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 274,
+              "cache_creation_input_tokens": 829,
+              "cache_read_input_tokens": 78870,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 183.934357264,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 135,
+              "cache_creation_input_tokens": 283,
+              "cache_read_input_tokens": 79699,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 187.037223251,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 196,
+              "cache_creation_input_tokens": 211,
+              "cache_read_input_tokens": 79982,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 191.034685478,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 105,
+              "cache_creation_input_tokens": 653,
+              "cache_read_input_tokens": 80193,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 193.281710278,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 156,
+              "cache_creation_input_tokens": 842,
+              "cache_read_input_tokens": 80846,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 197.751179065,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 137,
+              "cache_creation_input_tokens": 302,
+              "cache_read_input_tokens": 81688,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 7: wado-compiler/src/optimize.rs:908 fn run_optimization_passes, wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:76 fn run, wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:1 , wado-compiler/tests/fixtures/opt_ctfe_budget_abandoned_run.wado:1 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 18,
+        "calls": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado",
+              "offset": 70,
+              "limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 538
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "MAX_REFUNDED_STEPS|DEFAULT_STEP_BUDGET",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1251
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1690,
+              "limit": 110
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4600
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "refundable_steps|step_budget",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 1287
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1415,
+              "limit": 135
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 7339
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.charge\\(|fn call_missed|fn record_call_miss|region_misses",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 832
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1570,
+              "limit": 120
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 6098
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "try_entry_region_fold|fn read_outside",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 404
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 80,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 3018
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/rewrite.rs",
+              "offset": 1480,
+              "limit": 150
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 6433
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "json_escape_free",
+              "output_mode": "content",
+              "-n": true,
+              "glob": "!**/*.wir*",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 1590
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fixture",
+              "path": "mise.toml",
+              "output_mode": "content",
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 1645
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "mise.toml",
+              "offset": 380,
+              "limit": 30
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1248
+          },
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "t_probe.wado",
+              "content": "use { println, Stdout } from \"core:cli\";\n\n#[inline(never)]\nfn a(rounds: i32) -> i32 {\n    let text = \"\\\"a\\\"\";\n    let mut i = 0;\n    let mut count = 0;\n    let mut round = 0;\n    while round < rounds {\n        let found = scan: {\n            while i < text.len() {\n                i += 1;\n                if text.byte_at(i - 1) == b'\"' {\n                    break scan: true;\n                }\n            }\n            false\n        };\n        if found {\n            count += 1;\n        }\n        round += 1;\n    }\n    return count;\n}\n\n#[inline(never)]\nfn b(rounds: i32) -> i32 {\n    let text = \"\\\"a\\\"\";\n    let mut i = 0;\n    let mut count = 0;\n    loop {\n        let found = scan: {\n            while i < text.len() {\n                i += 1;\n                if text.byte_at(i - 1) == b'\"' {\n                    break scan: true;\n                }\n            }\n            false\n        };\n        if found {\n            count += 1;\n        }\n        if count >= rounds || !found {\n            break;\n        }\n    }\n    return count;\n}\n\n#[inline(never)]\nfn c() -> i32 {\n    let text = \"ab\\\"c\";\n    let mut i = 0;\n    i += scan: {\n        while i < text.len() {\n            if text.byte_at(i) == b'\"' {\n                break scan: 100;\n            }\n            i += 1;\n        }\n        0\n    };\n    return i;\n}\n\n#[inline(never)]\nfn d(flag: bool) -> i32 {\n    let text = \"ab\\\"c\";\n    let mut i = 0;\n    let mut r = 0;\n    let found = scan: {\n        while i < text.len() {\n            if text.byte_at(i) == b'\"' {\n                break scan: true;\n            }\n            i += 1;\n        }\n        false\n    };\n    if flag {\n        r = i;\n    } else {\n        i = 0;\n    }\n    return if found { r } else { -1 };\n}\n\n#[inline(never)]\nfn e() -> i32 {\n    let text = \"ab\\\"c\";\n    let mut i = 0;\n    let mut arr: Array<i32> = [0, 0, 0, 0, 0];\n    arr[i] = scan: {\n        while i < text.len() {\n            if text.byte_at(i) == b'\"' {\n                break scan: 9;\n            }\n            i += 1;\n        }\n        1\n    };\n    return arr[2] * 10 + arr[0];\n}\n\nexport fn run() with Stdout {\n    println(`${a(builtin::black_box(3))} ${b(builtin::black_box(5))} ${c()} ${d(builtin::black_box(true))} ${e()}`);\n}\n"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 18
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "t_probe.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run t_probe.wado`\n</stderr>\n<stdout>\n2 2 100 2 9\n</stdout>",
+            "turn": 12,
+            "bytes": 227
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\"O0\"|opt_level.*default",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 13,
+            "bytes": 69
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "impl Default for OptLevel|#\\[default\\]",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-A": 3,
+              "head_limit": 20
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 14,
+            "bytes": 1048
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "short = 'O'|\"opt-level\"|long = \"opt",
+              "path": "wado-cli/src",
+              "output_mode": "content",
+              "-B": 2,
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 15,
+            "bytes": 16
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "O0",
+              "path": "wado-cli/src/knobs.rs",
+              "output_mode": "content",
+              "head_limit": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 16,
+            "bytes": 138
+          },
+          {
+            "name": "Run",
+            "input": {
+              "args": [
+                "run",
+                "--bin",
+                "wado",
+                "--",
+                "run",
+                "-O0",
+                "t_probe.wado"
+              ]
+            },
+            "is_error": false,
+            "output": "exit code 0\n<stderr>\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n     Running `/home/runner/work/wado/wado/scratchpad/eddy-target/debug/wado run -O0 t_probe.wado`\n</stderr>\n<stdout>\n2 2 100 2 9\n</stdout>",
+            "turn": 17,
+            "bytes": 231
+          }
+        ],
+        "usage": {
+          "input_tokens": 38,
+          "output_tokens": 8344,
+          "cache_creation_input_tokens": 36991,
+          "cache_read_input_tokens": 555752,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001573,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 684,
+              "cache_creation_input_tokens": 12657,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 7.153412079,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 248,
+              "cache_creation_input_tokens": 1690,
+              "cache_read_input_tokens": 17156,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 10.239831848,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 363,
+              "cache_creation_input_tokens": 2701,
+              "cache_read_input_tokens": 18846,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 14.615469555,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 371,
+              "cache_creation_input_tokens": 3089,
+              "cache_read_input_tokens": 21547,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 19.366999676,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 678,
+              "cache_creation_input_tokens": 776,
+              "cache_read_input_tokens": 24636,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.388298557,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 413,
+              "cache_creation_input_tokens": 2924,
+              "cache_read_input_tokens": 25412,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.411452275,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 218,
+              "cache_creation_input_tokens": 618,
+              "cache_read_input_tokens": 28336,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 35.220818754,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 2018,
+              "cache_creation_input_tokens": 4233,
+              "cache_read_input_tokens": 28954,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 57.29395776,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 155,
+              "cache_creation_input_tokens": 2879,
+              "cache_read_input_tokens": 33187,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 60.047309035,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 96,
+              "cache_creation_input_tokens": 830,
+              "cache_read_input_tokens": 36066,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 61.879229828,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 1944,
+              "cache_creation_input_tokens": 661,
+              "cache_read_input_tokens": 36896,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 79.853283916,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 228,
+              "cache_creation_input_tokens": 1960,
+              "cache_read_input_tokens": 37557,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 84.582154911,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 210,
+              "cache_creation_input_tokens": 351,
+              "cache_read_input_tokens": 39517,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 87.812737613,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 163,
+              "cache_creation_input_tokens": 248,
+              "cache_read_input_tokens": 39868,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 90.480705545,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 299,
+              "cache_creation_input_tokens": 667,
+              "cache_read_input_tokens": 40116,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 94.751482563,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 132,
+              "cache_creation_input_tokens": 308,
+              "cache_read_input_tokens": 40783,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 96.95097936,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 78,
+              "cache_creation_input_tokens": 194,
+              "cache_read_input_tokens": 41091,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 99.996996387,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 46,
+              "cache_creation_input_tokens": 205,
+              "cache_read_input_tokens": 41285,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 8: wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:83 , wado-compiler/tests/integration/niri.rs:8300 fn a_run_the_engine_abandoned_is_not_paid_for_twice, wado-compiler/tests/fixtures/json_key_escape_scan.wado:1 , wado-compiler/tests/integration/niri.rs:8269 fn abandoned_runs_give_back_a_bounded_number_of_steps, wado-compiler/tests/fixtures/ctfe_block_outer_counter.wado:24 fn rounds_with_a_quote, wado-compiler/tests/fixtures/opt_reuse_loads_lent_array.wado:1 , wado-compiler/tests/integration/niri.rs:8233 fn tiny_and_its_caller, wado-compiler/tests/integration/niri.rs:8256 fn a_call_out_of_steps_inside_an_abandoned_run_folds_after_it, wado-compiler/tests/fixtures/opt_ctfe_budget_per_function.wado:1 , wado-compiler/tests/fixtures/opt_ctfe_budget_per_function.wado:13 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      },
+      {
+        "findings": [],
+        "turns": 12,
+        "calls": [
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "MAX_REFUNDED_STEPS|refund",
+              "path": "wado-compiler",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 1,
+            "bytes": 1015
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1700,
+              "limit": 90
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 4009
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/niri.rs",
+              "offset": 8180,
+              "limit": 180
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 2,
+            "bytes": 7479
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "fn make_pure_fn_stmts|fn flow_fold|fn build_callee_map_test|fn loop_stmt_b",
+              "path": "wado-compiler/tests/integration/niri.rs",
+              "output_mode": "content",
+              "-A": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 3,
+            "bytes": 3926
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "refundable_steps|step_budget =|fn set_step_budget|run_depth",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-n": true
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 4,
+            "bytes": 1267
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1490,
+              "limit": 60
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 2844
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri.rs",
+              "offset": 185,
+              "limit": 25
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 5,
+            "bytes": 1136
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "set_step_budget|Interpreter::new\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 6,
+            "bytes": 703
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/optimize/const_folding.rs",
+              "offset": 170,
+              "limit": 160
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 7,
+            "bytes": 7103
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "ConstFoldRule::new",
+              "path": "wado-compiler/src",
+              "output_mode": "content",
+              "-B": 15,
+              "-A": 10
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 8,
+            "bytes": 4629
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/src/niri/frame.rs",
+              "offset": 1660,
+              "limit": 45
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 9,
+            "bytes": 2423
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "wado-compiler/tests/integration/niri.rs",
+              "offset": 5253,
+              "limit": 50
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 10,
+            "bytes": 1937
+          },
+          {
+            "name": "Grep",
+            "input": {
+              "pattern": "\\.charge\\(",
+              "path": "wado-compiler/src",
+              "output_mode": "content"
+            },
+            "is_error": false,
+            "output": null,
+            "turn": 11,
+            "bytes": 272
+          }
+        ],
+        "usage": {
+          "input_tokens": 26,
+          "output_tokens": 3987,
+          "cache_creation_input_tokens": 22099,
+          "cache_read_input_tokens": 189738,
+          "long_prompts": null
+        },
+        "requests": [
+          {
+            "started": 0.000001432,
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 166,
+              "cache_creation_input_tokens": 1819,
+              "cache_read_input_tokens": 4499,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 2.601789815,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 216,
+              "cache_creation_input_tokens": 719,
+              "cache_read_input_tokens": 6318,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 6.207599653,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 548,
+              "cache_creation_input_tokens": 5241,
+              "cache_read_input_tokens": 7037,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 12.49126988,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 239,
+              "cache_creation_input_tokens": 2367,
+              "cache_read_input_tokens": 12278,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 16.378697104,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 211,
+              "cache_creation_input_tokens": 848,
+              "cache_read_input_tokens": 14645,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 20.162394471,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 165,
+              "cache_creation_input_tokens": 1852,
+              "cache_read_input_tokens": 15493,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 22.677139608,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 111,
+              "cache_creation_input_tokens": 478,
+              "cache_read_input_tokens": 17345,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 24.661787254,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 244,
+              "cache_creation_input_tokens": 3121,
+              "cache_read_input_tokens": 17823,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 27.943212287,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 327,
+              "cache_creation_input_tokens": 2318,
+              "cache_read_input_tokens": 20944,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 32.460837797,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 431,
+              "cache_creation_input_tokens": 1165,
+              "cache_read_input_tokens": 23262,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 37.597835462,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 795,
+              "cache_creation_input_tokens": 1240,
+              "cache_read_input_tokens": 24427,
+              "long_prompts": null
+            }
+          },
+          {
+            "started": 48.151435824,
+            "usage": {
+              "input_tokens": 2,
+              "output_tokens": 534,
+              "cache_creation_input_tokens": 931,
+              "cache_read_input_tokens": 25667,
+              "long_prompts": null
+            }
+          }
+        ],
+        "error": null,
+        "focus": "batch 9: wado-compiler/tests/integration/niri.rs:4 ",
+        "searches": [],
+        "candidates": [],
+        "triage_error": null
+      }
+    ],
+    "candidates": [
+      {
+        "file": "wado-compiler/src/niri/frame.rs",
+        "summary": "`try_entry_region_fold` drops a region's writes to an outer local even when a reference taken earlier still reads that local, so a later read through the reference sees the old value.",
+        "detail": "A fold of a region that writes outer locals is refused in only three cases. The first is when the local's type names storage elsewhere. The second is when the walker has a live place alias recorded for it (`alias_involves`). The third is when `read_outside` / `reads_live_outside` (rewrite.rs) finds a later read that names it.\n\nThat last check counts only `Local` nodes or promoted operands that name the local directly. Under `Dropped::Writes` it also treats a later assignment `x = …` as hiding the local. A read through an alias is therefore invisible to it. Such a read can be `*r` for a reference made before the region, like `let r = &c;`, or a callee given `&c`. `r`'s type is a reference, but `c`'s type is `i32`. If the walker has no place alias recorded for `r`, the region is replaced by its constant and its writes to `c` are lost.\n\nThe merged tree, run with `wado run`, shows this: `fn a() -> String { let mut c = 10; let r = &c; let t = `${bump(&mut c)}+${bump(&mut c)}`; return `${t} ${peek(r)}`; }`. Here `bump(n: &mut i32)` does `*n += 1; return *n;` and `peek(p: &i32)` returns `*p`. It prints `11+12 10` instead of `11+12 12`.\n\nBefore the change, any outer write refused the region fold (`RegionRefusal::OuterWrite`). The new seeded path's only aliasing guard is the walker's alias map. The fold should also be refused for an address-taken or referenced local: check `address_taken_locals`, or any `Ref`/`MutRef` of the local elsewhere in the body.",
+        "line": 0
+      }
+    ],
+    "triage_error": null
+  },
+  "report_usage": {
+    "input_tokens": 5055,
+    "output_tokens": 517,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "long_prompts": null
+  },
+  "report_error": null
+}
